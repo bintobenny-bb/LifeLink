@@ -14,7 +14,7 @@ def register(request):
         form = IndividualRegistrationForm(request.POST)
 
         if form.is_valid():
-            user = form.save()
+            form.save()
             messages.success(
                 request,
                 "Your LifeLink account has been created successfully!"
@@ -33,11 +33,17 @@ def register(request):
 class RoleBasedLoginView(LoginView):
     template_name = "accounts/login.html"
 
-    def get_default_redirect_url(self):
-
+    def get_success_url(self):
         if self.request.user.role == User.Role.ADMIN:
-            if self.request.user.is_staff:
-                return reverse("admin_dashboard")
+            return self.get_default_redirect_url()
+        return super().get_success_url()
+
+    def get_default_redirect_url(self):
+        if (
+            self.request.user.role == User.Role.ADMIN
+            and self.request.user.is_staff
+        ):
+            return reverse("admin_dashboard")
 
         if self.request.user.role == User.Role.HOSPITAL:
             return reverse("hospital_dashboard")

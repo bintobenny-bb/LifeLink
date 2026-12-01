@@ -1,5 +1,6 @@
 from django.utils import timezone
 
+from hospitals.models import HospitalProfile
 from inventory.models import BloodInventory
 
 
@@ -7,6 +8,7 @@ def get_available_inventory():
     today = timezone.localdate()
 
     inventory = BloodInventory.objects.filter(
+        hospital__verification_status=HospitalProfile.VerificationStatus.VERIFIED,
         inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
         testing_status=BloodInventory.TestingStatus.CLEARED,
         expiry_date__gt=today,
@@ -15,19 +17,6 @@ def get_available_inventory():
         "blood_group",
         "component",
         "units_available",
-        "hospital__hospital_name"
-    )
-
-    return list(inventory)
-
-def get_inventory_overview():
-    inventory = BloodInventory.objects.values(
-        "blood_group",
-        "component",
-        "inventory_status",
-        "testing_status",
-        "units_available",
-        "expiry_date",
         "hospital__hospital_name"
     )
 

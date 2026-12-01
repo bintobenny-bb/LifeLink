@@ -1,0 +1,270 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Patient Details</title>
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/patient-management.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="patients" %}
+
+        <main class="main-content patient-details-page">
+            <header class="topbar">
+                <div>
+                    <h1>Patient Details</h1>
+                    <p>Review this patient profile and linked request history.</p>
+                </div>
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <a href="{% url 'patient_management' %}" class="patient-details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Patients
+            </a>
+
+            <section class="patient-hero">
+                <div class="patient-identity">
+                    <div class="patient-avatar">{{ patient.user.username|first|upper }}</div>
+                    <div>
+                        <h2>{{ patient.user.get_full_name|default:patient.user.username }}</h2>
+                        <p>@{{ patient.user.username }} · Patient profile #{{ patient.id }}</p>
+                    </div>
+                </div>
+                <span class="patient-hero-label">
+                    <i class="fa-solid fa-user-injured" aria-hidden="true"></i> Patient Profile
+                </span>
+            </section>
+
+            <section class="patient-details-grid" aria-label="Patient profile information">
+                <article class="patient-details-card">
+                    <header class="patient-card-heading">
+                        <span class="patient-card-icon"><i class="fa-solid fa-user" aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Personal Information</h3>
+                            <p>Details recorded in the patient profile.</p>
+                        </div>
+                    </header>
+                    <dl class="patient-detail-list">
+                        <div class="patient-detail">
+                            <dt>Username</dt>
+                            <dd>{{ patient.user.username }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>Full Name</dt>
+                            <dd>{{ patient.user.get_full_name|default:"Not provided" }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>Date of Birth</dt>
+                            <dd>{{ patient.date_of_birth|date:"d M Y" }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>Gender</dt>
+                            <dd>{{ patient.get_gender_display }}</dd>
+                        </div>
+                    </dl>
+                </article>
+
+                <article class="patient-details-card">
+                    <header class="patient-card-heading">
+                        <span class="patient-card-icon"><i class="fa-solid fa-address-book"
+                                aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Contact Information</h3>
+                            <p>Contact details from the linked user account.</p>
+                        </div>
+                    </header>
+                    <dl class="patient-detail-list">
+                        <div class="patient-detail patient-detail-full">
+                            <dt>Email Address</dt>
+                            <dd>
+                                {% if patient.user.email %}
+                                <a href="mailto:{{ patient.user.email }}">{{ patient.user.email }}</a>
+                                {% else %}Not provided{% endif %}
+                            </dd>
+                        </div>
+                        <div class="patient-detail patient-detail-full">
+                            <dt>Phone Number</dt>
+                            <dd>
+                                {% if patient.user.phone_number %}
+                                <a href="tel:{{ patient.user.phone_number }}">{{ patient.user.phone_number }}</a>
+                                {% else %}Not provided{% endif %}
+                            </dd>
+                        </div>
+                    </dl>
+                </article>
+
+                <article class="patient-details-card">
+                    <header class="patient-card-heading">
+                        <span class="patient-card-icon"><i class="fa-solid fa-phone-volume"
+                                aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Emergency Contact</h3>
+                            <p>Contact person provided for emergencies.</p>
+                        </div>
+                    </header>
+                    <dl class="patient-detail-list">
+                        <div class="patient-detail patient-detail-full">
+                            <dt>Contact Name</dt>
+                            <dd>{{ patient.emergency_contact_name }}</dd>
+                        </div>
+                        <div class="patient-detail patient-detail-full">
+                            <dt>Contact Phone</dt>
+                            <dd><a href="tel:{{ patient.emergency_contact_phone }}">
+                                {{ patient.emergency_contact_phone }}
+                            </a></dd>
+                        </div>
+                    </dl>
+                </article>
+
+                <article class="patient-details-card">
+                    <header class="patient-card-heading">
+                        <span class="patient-card-icon"><i class="fa-solid fa-location-dot"
+                                aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Address</h3>
+                            <p>Full address recorded in the patient profile.</p>
+                        </div>
+                    </header>
+                    <dl class="patient-detail-list">
+                        <div class="patient-detail patient-detail-full">
+                            <dt>Street Address</dt>
+                            <dd>{{ patient.address|linebreaksbr }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>City</dt>
+                            <dd>{{ patient.city }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>District</dt>
+                            <dd>{{ patient.district }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>State</dt>
+                            <dd>{{ patient.state }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>Postal Code</dt>
+                            <dd>{{ patient.postal_code }}</dd>
+                        </div>
+                    </dl>
+                </article>
+
+                <article class="patient-details-card">
+                    <header class="patient-card-heading">
+                        <span class="patient-card-icon"><i class="fa-solid fa-calendar-days"
+                                aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Profile Dates</h3>
+                            <p>Patient profile registration and last update.</p>
+                        </div>
+                    </header>
+                    <dl class="patient-detail-list">
+                        <div class="patient-detail">
+                            <dt>Registered On</dt>
+                            <dd>{{ patient.created_at|date:"d M Y, h:i A" }}</dd>
+                        </div>
+                        <div class="patient-detail">
+                            <dt>Last Updated</dt>
+                            <dd>{{ patient.updated_at|date:"d M Y, h:i A" }}</dd>
+                        </div>
+                    </dl>
+                </article>
+            </section>
+
+            <section class="hospital-management-card patient-history-card">
+                <div class="management-header">
+                    <div>
+                        <h2>Blood Request History</h2>
+                        <p>Requests linked to this patient profile: {{ blood_requests|length }}</p>
+                    </div>
+                </div>
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table patient-request-table">
+                        <thead>
+                            <tr>
+                                <th>Request Number</th>
+                                <th>Requested By</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units</th>
+                                <th>Priority</th>
+                                <th>Required By</th>
+                                <th>Requesting Hospital</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for blood_request in blood_requests %}
+                            <tr>
+                                <td><strong class="patient-request-number">{{ blood_request.request_number }}</strong></td>
+                                <td>
+                                    {{ blood_request.requested_by.get_full_name|default:blood_request.requested_by.username }}
+                                </td>
+                                <td><span class="patient-blood-group">{{ blood_request.get_blood_group_display }}</span></td>
+                                <td>{{ blood_request.get_component_display }}</td>
+                                <td>{{ blood_request.units_required }}</td>
+                                <td>
+                                    <span class="patient-priority
+                                        {% if blood_request.priority == 'EMERGENCY' %}emergency
+                                        {% elif blood_request.priority == 'URGENT' %}urgent
+                                        {% else %}normal{% endif %}">
+                                        {{ blood_request.get_priority_display }}
+                                    </span>
+                                </td>
+                                <td>{{ blood_request.required_by|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    {% if blood_request.requesting_hospital %}
+                                    {{ blood_request.requesting_hospital.hospital_name }}
+                                    {% else %}Not specified{% endif %}
+                                </td>
+                                <td>
+                                    <span class="patient-request-status
+                                        {% if blood_request.status == 'PENDING' %}pending
+                                        {% elif blood_request.status == 'UNDER_REVIEW' %}under-review
+                                        {% elif blood_request.status == 'APPROVED' %}approved
+                                        {% elif blood_request.status == 'PARTIALLY_FULFILLED' %}partial
+                                        {% elif blood_request.status == 'FULFILLED' %}fulfilled
+                                        {% elif blood_request.status == 'REJECTED' %}rejected
+                                        {% else %}cancelled{% endif %}">
+                                        {{ blood_request.get_status_display }}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="9" class="patient-empty-cell">
+                                    <div class="patient-empty-state patient-history-empty">
+                                        <span class="patient-empty-icon">
+                                            <i class="fa-solid fa-file-medical" aria-hidden="true"></i>
+                                        </span>
+                                        <h3>No linked blood requests</h3>
+                                        <p>Blood requests linked to this patient will appear here.</p>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

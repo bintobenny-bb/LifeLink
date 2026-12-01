@@ -35,6 +35,7 @@ class DonorProfileAdmin(admin.ModelAdmin):
     )
 
     readonly_fields = (
+        'availability_updated_at',
         'created_at',
         'updated_at',
     )

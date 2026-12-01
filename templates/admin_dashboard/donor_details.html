@@ -1,0 +1,262 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Donor Details</title>
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-management.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="donors" %}
+
+        <main class="main-content donor-details-page">
+            <header class="topbar">
+                <div>
+                    <h1>Donor Details</h1>
+                    <p>Review this donor profile and current availability.</p>
+                </div>
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="donor-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="donor-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <a href="{% url 'donor_management' %}" class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Donors
+            </a>
+
+            <section class="donor-hero">
+                <div class="donor-identity">
+                    <div class="donor-avatar">{{ donor.user.username|first|upper }}</div>
+                    <div>
+                        <h2>{{ donor.user.get_full_name|default:donor.user.username }}</h2>
+                        <p>@{{ donor.user.username }} · Donor profile #{{ donor.id }}</p>
+                    </div>
+                </div>
+                {% if donor.is_available %}
+                <span class="availability-badge available"><i class="fa-solid fa-circle-check"
+                        aria-hidden="true"></i> Available</span>
+                {% else %}
+                <span class="availability-badge unavailable"><i class="fa-solid fa-circle-minus"
+                        aria-hidden="true"></i> Unavailable</span>
+                {% endif %}
+            </section>
+
+            <section class="donor-details-grid">
+                <article class="donor-details-card">
+                    <header class="donor-card-heading">
+                        <span class="donor-card-icon"><i class="fa-solid fa-user" aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Personal Information</h3>
+                            <p>Personal details supplied for this donor profile.</p>
+                        </div>
+                    </header>
+                    <dl class="donor-detail-list">
+                        <div class="donor-detail">
+                            <dt>Username</dt>
+                            <dd>{{ donor.user.username }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>Full Name</dt>
+                            <dd>{{ donor.user.get_full_name|default:"Not provided" }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>Date of Birth</dt>
+                            <dd>{{ donor.date_of_birth|date:"d M Y" }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>Gender</dt>
+                            <dd>{{ donor.get_gender_display }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>Blood Group</dt>
+                            <dd><span class="blood-group-badge">{{ donor.get_blood_group_display }}</span></dd>
+                        </div>
+                    </dl>
+                </article>
+
+                <article class="donor-details-card">
+                    <header class="donor-card-heading">
+                        <span class="donor-card-icon"><i class="fa-solid fa-address-book" aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Contact Information</h3>
+                            <p>Contact details on the linked LifeLink account.</p>
+                        </div>
+                    </header>
+                    <dl class="donor-detail-list">
+                        <div class="donor-detail donor-detail-full">
+                            <dt>Email Address</dt>
+                            <dd>
+                                {% if donor.user.email %}
+                                <a href="mailto:{{ donor.user.email }}">{{ donor.user.email }}</a>
+                                {% else %}Not provided{% endif %}
+                            </dd>
+                        </div>
+                        <div class="donor-detail donor-detail-full">
+                            <dt>Phone Number</dt>
+                            <dd>
+                                {% if donor.user.phone_number %}
+                                <a href="tel:{{ donor.user.phone_number }}">{{ donor.user.phone_number }}</a>
+                                {% else %}Not provided{% endif %}
+                            </dd>
+                        </div>
+                    </dl>
+                </article>
+
+                <article class="donor-details-card">
+                    <header class="donor-card-heading">
+                        <span class="donor-card-icon"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Address</h3>
+                            <p>Full address recorded in the donor profile.</p>
+                        </div>
+                    </header>
+                    <dl class="donor-detail-list">
+                        <div class="donor-detail donor-detail-full">
+                            <dt>Street Address</dt>
+                            <dd>{{ donor.address|linebreaksbr }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>City</dt>
+                            <dd>{{ donor.city }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>District</dt>
+                            <dd>{{ donor.district }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>State</dt>
+                            <dd>{{ donor.state }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>Postal Code</dt>
+                            <dd>{{ donor.postal_code }}</dd>
+                        </div>
+                    </dl>
+                </article>
+
+                <article class="donor-details-card">
+                    <header class="donor-card-heading">
+                        <span class="donor-card-icon"><i class="fa-solid fa-shield-heart"
+                                aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Consent &amp; Availability</h3>
+                            <p>Consent preferences and current availability setting.</p>
+                        </div>
+                    </header>
+                    <dl class="donor-detail-list">
+                        <div class="donor-detail">
+                            <dt>Contact Consent</dt>
+                            <dd>
+                                {% if donor.contact_consent %}Granted{% else %}Not granted{% endif %}
+                            </dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>Location-Sharing Consent</dt>
+                            <dd>
+                                {% if donor.location_sharing_consent %}Granted{% else %}Not granted{% endif %}
+                            </dd>
+                        </div>
+                        <div class="donor-detail donor-detail-full">
+                            <dt>Availability</dt>
+                            <dd>
+                                {% if donor.is_available %}Available{% else %}Unavailable{% endif %}
+                            </dd>
+                        </div>
+                    </dl>
+                    <p class="availability-disclaimer">
+                        Availability is not a medical assessment or confirmation of eligibility to donate.
+                    </p>
+                    <form method="POST" action="{% url 'update_donor_availability' donor.id %}"
+                        class="availability-form"
+                        data-confirm-title="{% if donor.is_available %}Mark donor unavailable?{% else %}Mark donor available?{% endif %}"
+                        data-confirm-message="{% if donor.is_available %}This donor will be marked unavailable. This does not change or assess medical eligibility.{% else %}This donor will be marked available. This does not confirm medical eligibility to donate.{% endif %}">
+                        {% csrf_token %}
+                        {% if donor.is_available %}
+                        <input type="hidden" name="availability" value="unavailable">
+                        <button type="submit" class="availability-action unavailable-action">
+                            <i class="fa-solid fa-circle-minus" aria-hidden="true"></i> Mark as Unavailable
+                        </button>
+                        {% else %}
+                        <input type="hidden" name="availability" value="available">
+                        <button type="submit" class="availability-action available-action">
+                            <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Mark as Available
+                        </button>
+                        {% endif %}
+                    </form>
+                </article>
+
+                <article class="donor-details-card donor-dates-card">
+                    <header class="donor-card-heading">
+                        <span class="donor-card-icon"><i class="fa-solid fa-calendar-days"
+                                aria-hidden="true"></i></span>
+                        <div>
+                            <h3>Profile Dates</h3>
+                            <p>Registration and most recent profile update.</p>
+                        </div>
+                    </header>
+                    <dl class="donor-detail-list">
+                        <div class="donor-detail">
+                            <dt>Registered On</dt>
+                            <dd>{{ donor.created_at|date:"d M Y, h:i A" }}</dd>
+                        </div>
+                        <div class="donor-detail">
+                            <dt>Last Profile Update</dt>
+                            <dd>{{ donor.updated_at|date:"d M Y, h:i A" }}</dd>
+                        </div>
+                        <div class="donor-detail donor-detail-full">
+                            <dt>Last Availability Update</dt>
+                            <dd>
+                                {% if donor.availability_updated_at %}
+                                {{ donor.availability_updated_at|date:"d M Y, h:i A" }}
+                                {% else %}
+                                No availability change recorded
+                                {% endif %}
+                            </dd>
+                        </div>
+                    </dl>
+                </article>
+            </section>
+        </main>
+    </div>
+    <dialog class="verification-dialog" id="availabilityConfirmDialog"
+        aria-labelledby="availabilityDialogTitle" aria-describedby="availabilityDialogMessage">
+        <div class="confirmation-content">
+            <div class="confirmation-icon" id="availabilityDialogIcon">
+                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+            </div>
+            <h2 id="availabilityDialogTitle">Confirm availability change</h2>
+            <p id="availabilityDialogMessage">Please confirm this donor availability update.</p>
+            <div class="confirmation-actions">
+                <button type="button" class="confirmation-button confirmation-cancel"
+                    id="availabilityCancelButton">Cancel</button>
+                <button type="button" class="confirmation-button confirmation-submit"
+                    id="availabilityConfirmButton">Confirm</button>
+            </div>
+        </div>
+    </dialog>
+    <script src="{% static 'js/donor-management.js' %}" defer></script>
+</body>
+
+</html>

@@ -45,6 +45,10 @@ class DonorProfile(models.Model):
     postal_code = models.CharField(max_length=10)
 
     is_available = models.BooleanField(default=False)
+    availability_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
 
     contact_consent = models.BooleanField(default=False)
     location_sharing_consent = models.BooleanField(default=False)

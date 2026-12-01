@@ -1,0 +1,328 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | User Management</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+    <style>
+        .user-role,
+        .user-status {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .user-role.admin {
+            color: #6941c6;
+            background: #f4ebff;
+        }
+
+        .user-role.individual {
+            color: #175cd3;
+            background: #eff8ff;
+        }
+
+        .user-role.hospital {
+            color: #027a48;
+            background: #ecfdf3;
+        }
+
+        .user-status.active {
+            color: #027a48;
+            background: #ecfdf3;
+        }
+
+        .user-status.inactive {
+            color: #b42318;
+            background: #fef3f2;
+        }
+
+        .user-search {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 22px 0;
+        }
+
+        .user-search .search-input {
+            flex: 1 1 260px;
+        }
+
+        .user-search select {
+            min-width: 165px;
+            min-height: 44px;
+            padding: 0 13px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            outline: none;
+            background: #fff;
+            color: var(--text);
+            font: 500 13px 'DM Sans', sans-serif;
+        }
+
+        .user-search select:focus,
+        .user-search input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(214, 40, 57, .08);
+        }
+
+        .user-name {
+            color: var(--navy);
+            font-weight: 700;
+        }
+
+        .user-email {
+            color: var(--muted);
+            overflow-wrap: anywhere;
+        }
+
+        .user-table-note {
+            margin: -7px 0 16px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        @media (max-width: 650px) {
+            .user-search {
+                align-items: stretch;
+            }
+
+            .user-search .search-input,
+            .user-search select,
+            .user-search .search-button {
+                width: 100%;
+            }
+        }
+
+        .user-row {
+            cursor: pointer;
+            transition: background .2s ease;
+        }
+
+        .user-row:hover {
+            background: #fff7f7;
+        }
+
+        .user-row:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: -2px;
+        }
+    </style>
+</head>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        document.querySelectorAll(".user-row").forEach(function (row) {
+            row.addEventListener("click", function (event) {
+                if (event.target.closest("button, form, a, input, select")) {
+                    return;
+                }
+
+                window.location.assign(row.dataset.href);
+            });
+
+            row.addEventListener("keydown", function (event) {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    window.location.assign(row.dataset.href);
+                }
+            });
+        });
+    });
+</script>
+
+<body>
+    <div class="admin-layout">
+
+        <!-- Sidebar -->
+        {% include "admin_dashboard/_sidebar.html" with active_nav="users" %}
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>User Management</h1>
+                    <p>View and manage registered LifeLink accounts.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">
+                        {{ request.user.username|first|upper }}
+                    </div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Statistics -->
+            <section class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon blue">
+                        <i class="fa-solid fa-users"></i>
+                    </div>
+                    <div>
+                        <p>Total Users</p>
+                        <h2>{{ total_users }}</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon green">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+                    <div>
+                        <p>Individual Accounts</p>
+                        <h2>{{ individual_users }}</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon red">
+                        <i class="fa-solid fa-hospital"></i>
+                    </div>
+                    <div>
+                        <p>Hospital Accounts</p>
+                        <h2>{{ hospital_users }}</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon orange">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <div>
+                        <p>Admin Accounts</p>
+                        <h2>{{ admin_users }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <!-- User Listing -->
+            <section class="hospital-management-card">
+                <div class="management-header">
+                    <div>
+                        <h2>Registered Users</h2>
+                        <p>Browse accounts and filter them by account type.</p>
+                    </div>
+                </div>
+
+                <!-- Search and role filter -->
+                <form method="GET" class="hospital-search user-search">
+                    <div class="search-input">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" name="q" value="{{ search_query }}"
+                            placeholder="Search username, email or phone number...">
+                    </div>
+
+                    <select name="role" aria-label="Filter by account type">
+                        <option value="">All account types</option>
+
+                        <option value="INDIVIDUAL" {% if selected_individual %}selected{% endif %}>
+                            Individual
+                        </option>
+
+                        <option value="HOSPITAL" {% if selected_hospital %}selected{% endif %}>
+                            Hospital
+                        </option>
+
+                        <option value="ADMIN" {% if selected_admin %}selected{% endif %}>
+                            Administrator
+                        </option>
+                    </select>
+                    <button type="submit" class="search-button">Apply</button>
+
+                    {% if search_query or selected_role %}
+                    <a href="{% url 'user_management' %}" class="clear-search">Clear</a>
+                    {% endif %}
+                </form>
+
+                <p class="user-table-note">
+                    <i class="fa-solid fa-arrow-down-a-z"></i>
+                    Users are displayed alphabetically by username (A–Z).
+                </p>
+
+                <!-- User Table -->
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table">
+                        <thead>
+                            <tr>
+                                <th>Username</th>
+                                <th>Email Address</th>
+                                <th>Phone Number</th>
+                                <th>Account Type</th>
+                                <th>Registered On</th>
+                                <th>Account Status</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for user in users %}
+                            <tr class="user-row" data-href="{% url 'user_details' user.id %}" tabindex="0" role="link"
+                                aria-label="View details for {{ user.username }}">
+                                <td>
+                                    <strong class="user-name">{{ user.username }}</strong>
+                                </td>
+
+                                <td class="user-email">
+                                    {{ user.email|default:"—" }}
+                                </td>
+
+                                <td>
+                                    {{ user.phone_number|default:"—" }}
+                                </td>
+
+                                <td>
+                                    {% if user.role == "ADMIN" %}
+                                    <span class="user-role admin">Administrator</span>
+                                    {% elif user.role == "HOSPITAL" %}
+                                    <span class="user-role hospital">Hospital</span>
+                                    {% else %}
+                                    <span class="user-role individual">Individual</span>
+                                    {% endif %}
+                                </td>
+
+                                <td>{{ user.date_joined|date:"d M Y" }}</td>
+
+                                <td>
+                                    {% if user.is_active %}
+                                    <span class="user-status active">Active</span>
+                                    {% else %}
+                                    <span class="user-status inactive">Inactive</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="6" class="empty-table">
+                                    <i class="fa-solid fa-users"></i>
+                                    <p>No users found.</p>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

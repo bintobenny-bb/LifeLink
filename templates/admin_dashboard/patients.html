@@ -1,0 +1,230 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Patient Management</title>
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/patient-management.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="patients" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Patient Management</h1>
+                    <p>Review patient profiles and their linked blood requests.</p>
+                </div>
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <section class="patient-overview" aria-label="Patient overview">
+                <article class="stat-card">
+                    <div class="stat-icon blue"><i class="fa-solid fa-user-injured"></i></div>
+                    <div>
+                        <p>Registered Patients</p>
+                        <h2>{{ total_patients }}</h2>
+                    </div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-icon green"><i class="fa-solid fa-users"></i></div>
+                    <div>
+                        <p>Patients With Requests</p>
+                        <h2>{{ patients_with_requests }}</h2>
+                    </div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-icon orange"><i class="fa-solid fa-file-medical"></i></div>
+                    <div>
+                        <p>Open Blood Requests</p>
+                        <h2>{{ open_patient_requests }}</h2>
+                    </div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <p>Emergency Requests</p>
+                        <h2>{{ emergency_patient_requests }}</h2>
+                    </div>
+                </article>
+            </section>
+
+            <section class="hospital-management-card patient-list-card">
+                <div class="management-header">
+                    <div>
+                        <h2>Registered Patients</h2>
+                        <p>Search patient accounts and filter by gender or linked blood-request details.</p>
+                    </div>
+                </div>
+
+                <form method="GET" class="hospital-search patient-search">
+                    <label class="search-input">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" name="q" value="{{ search_query }}"
+                            placeholder="Search name, username, email, phone or location..."
+                            aria-label="Search patients">
+                    </label>
+
+                    <select name="gender" aria-label="Filter by gender">
+                        <option value="">All genders</option>
+                        {% for value, label in gender_choices %}
+                        <option value="{{ value }}" {% if selected_gender == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="blood_group" aria-label="Filter by requested blood group">
+                        <option value="">All requested blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="request_status" aria-label="Filter by blood request status">
+                        <option value="">All request statuses</option>
+                        {% for value, label in request_status_choices %}
+                        <option value="{{ value }}" {% if selected_request_status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="per_page" aria-label="Patients per page">
+                        {% for size in page_size_choices %}
+                        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>
+                            {{ size }} per page
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit" class="search-button">Apply</button>
+                    <a href="{% url 'patient_management' %}" class="patient-reset">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset Filters
+                    </a>
+                </form>
+
+                <div class="patient-results-summary" aria-live="polite">
+                    <strong>{{ filtered_patient_count }} matching patient{{ filtered_patient_count|pluralize }}</strong>
+                    {% if filtered_patient_count %}
+                    <span>Showing {{ range_start }}-{{ range_end }} of {{ filtered_patient_count }}</span>
+                    {% endif %}
+                </div>
+
+                <p class="patient-table-note">
+                    <i class="fa-solid fa-arrow-down-a-z" aria-hidden="true"></i>
+                    Patients are displayed alphabetically by username (A-Z).
+                </p>
+
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table patient-table">
+                        <thead>
+                            <tr>
+                                <th>Patient</th>
+                                <th>Email</th>
+                                <th>Phone Number</th>
+                                <th>Gender</th>
+                                <th>Location</th>
+                                <th>Blood Requests</th>
+                                <th>Registered</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for patient in patients %}
+                            <tr class="patient-row" data-href="{% url 'patient_details' patient.id %}" tabindex="0"
+                                role="link" aria-label="View patient {{ patient.user.username }}">
+                                <td>
+                                    <strong class="patient-name">
+                                        {{ patient.user.get_full_name|default:patient.user.username }}
+                                    </strong>
+                                    <small class="patient-username">@{{ patient.user.username }}</small>
+                                </td>
+                                <td class="patient-email">
+                                    {% if patient.user.email %}{{ patient.user.email }}{% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% if patient.user.phone_number %}{{ patient.user.phone_number }}{% else %}—{% endif %}
+                                </td>
+                                <td>{{ patient.get_gender_display }}</td>
+                                <td>{{ patient.city }}, {{ patient.district }}</td>
+                                <td><span class="patient-request-count">{{ patient.request_count }}</span></td>
+                                <td>{{ patient.created_at|date:"d M Y" }}</td>
+                                <td>
+                                    <a class="patient-view-link" href="{% url 'patient_details' patient.id %}"
+                                        aria-label="View details for {{ patient.user.username }}">
+                                        View <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="8" class="patient-empty-cell">
+                                    <div class="patient-empty-state">
+                                        <span class="patient-empty-icon">
+                                            <i class="fa-solid fa-user-injured" aria-hidden="true"></i>
+                                        </span>
+                                        {% if total_patients %}
+                                        <h3>No matching patients</h3>
+                                        <p>Try changing your search or filters to find a patient profile.</p>
+                                        <a href="{% url 'patient_management' %}" class="patient-reset">
+                                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset Filters
+                                        </a>
+                                        {% else %}
+                                        <h3>No patient profiles yet</h3>
+                                        <p>Registered patient profiles will appear here when available.</p>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="patient-pagination" aria-label="Patient list pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    <div>
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}" rel="prev">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous
+                        </a>
+                        {% else %}
+                        <span class="disabled"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous</span>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}" rel="next">
+                            Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        {% else %}
+                        <span class="disabled">Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

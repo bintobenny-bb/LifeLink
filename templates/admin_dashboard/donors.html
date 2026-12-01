@@ -1,0 +1,278 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Donor Management</title>
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-management.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="donors" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Donor Management</h1>
+                    <p>Review donor profiles and manage their availability.</p>
+                </div>
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <section class="donor-overview" aria-label="Donor overview">
+                <a class="stat-card stat-card-link{% if not selected_availability %} is-selected{% endif %}"
+                    href="?{{ total_filter_query }}"
+                    {% if not selected_availability %}aria-current="page"{% endif %}>
+                    <div class="stat-icon blue"><i class="fa-solid fa-users"></i></div>
+                    <div>
+                        <p>Total Registered Donors</p>
+                        <h2>{{ total_donors }}</h2>
+                    </div>
+                </a>
+                <a class="stat-card stat-card-link{% if selected_availability == 'available' %} is-selected{% endif %}"
+                    href="?{{ available_filter_query }}"
+                    {% if selected_availability == 'available' %}aria-current="page"{% endif %}>
+                    <div class="stat-icon green"><i class="fa-solid fa-circle-check"></i></div>
+                    <div>
+                        <p>Available Donors</p>
+                        <h2>{{ available_donors }}</h2>
+                    </div>
+                </a>
+                <a class="stat-card stat-card-link{% if selected_availability == 'unavailable' %} is-selected{% endif %}"
+                    href="?{{ unavailable_filter_query }}"
+                    {% if selected_availability == 'unavailable' %}aria-current="page"{% endif %}>
+                    <div class="stat-icon red"><i class="fa-solid fa-circle-minus"></i></div>
+                    <div>
+                        <p>Unavailable Donors</p>
+                        <h2>{{ unavailable_donors }}</h2>
+                    </div>
+                </a>
+            </section>
+
+            <section class="donor-distribution" aria-labelledby="blood-group-heading">
+                <div class="donor-section-heading">
+                    <div>
+                        <h2 id="blood-group-heading">Blood Group Distribution</h2>
+                        <p>Registered donor profiles by blood group.</p>
+                    </div>
+                    <i class="fa-solid fa-droplet" aria-hidden="true"></i>
+                </div>
+                <div class="blood-group-grid">
+                    {% for group in blood_group_distribution %}
+                    <div class="blood-group-item">
+                        <div class="blood-group-item-heading">
+                            <strong>{{ group.value }}</strong>
+                            <span>{{ group.count }} <small class="blood-group-percent">({{ group.percentage }}%)</small></span>
+                        </div>
+                        <div class="blood-group-track" role="progressbar"
+                            aria-label="{{ group.label }} share of donor profiles"
+                            aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ group.percentage }}">
+                            <span style="width: {{ group.percentage }}%"></span>
+                        </div>
+                        <small>{{ group.label }}</small>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="hospital-management-card donor-list-card">
+                <div class="management-header">
+                    <div>
+                        <h2>Registered Donors</h2>
+                        <p>Search donor profiles and narrow results by blood group or availability.</p>
+                    </div>
+                    <a class="donor-export-link"
+                        href="{% url 'donor_export' %}{% if export_query %}?{{ export_query }}{% endif %}">
+                        <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV
+                    </a>
+                </div>
+
+                <form method="GET" class="hospital-search donor-search">
+                    <label class="search-input">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" name="q" value="{{ search_query }}"
+                            placeholder="Search username, email, phone or location..."
+                            aria-label="Search donors">
+                    </label>
+
+                    <select name="blood_group" aria-label="Filter by blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="availability" aria-label="Filter by availability">
+                        <option value="">All availability</option>
+                        <option value="available" {% if selected_availability == "available" %}selected{% endif %}>
+                            Available
+                        </option>
+                        <option value="unavailable" {% if selected_availability == "unavailable" %}selected{% endif %}>
+                            Unavailable
+                        </option>
+                    </select>
+
+                    <select name="sort" aria-label="Sort donors">
+                        <option value="name_asc" {% if selected_sort == "name_asc" %}selected{% endif %}>
+                            Username A-Z
+                        </option>
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>
+                            Registration: Newest
+                        </option>
+                        <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>
+                            Registration: Oldest
+                        </option>
+                    </select>
+
+                    <select name="per_page" aria-label="Donors per page">
+                        {% for size in page_size_choices %}
+                        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>
+                            {{ size }} per page
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit" class="search-button">Apply</button>
+                    <a href="{% url 'donor_management' %}" class="reset-filters">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset Filters
+                    </a>
+                </form>
+
+                <div class="donor-results-summary" aria-live="polite">
+                    <strong>{{ filtered_donor_count }} matching donor{{ filtered_donor_count|pluralize }}</strong>
+                    {% if filtered_donor_count %}
+                    <span>Showing {{ range_start }}-{{ range_end }} of {{ filtered_donor_count }}</span>
+                    {% endif %}
+                </div>
+
+                <p class="donor-table-note">
+                    <i class="fa-solid fa-arrow-down-a-z" aria-hidden="true"></i>
+                    {% if selected_sort == "newest" %}
+                    Sorted by registration date, newest first.
+                    {% elif selected_sort == "oldest" %}
+                    Sorted by registration date, oldest first.
+                    {% else %}
+                    Sorted alphabetically by username (A-Z).
+                    {% endif %}
+                </p>
+
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table donor-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Email</th>
+                                <th>Phone Number</th>
+                                <th>Blood Group</th>
+                                <th>Location</th>
+                                <th>Availability</th>
+                                <th>Registered</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for donor in donors %}
+                            <tr class="donor-row" data-href="{% url 'donor_details' donor.id %}" tabindex="0"
+                                role="link" aria-label="View donor {{ donor.user.username }}">
+                                <td>
+                                    <strong class="donor-name">
+                                        {{ donor.user.get_full_name|default:donor.user.username }}
+                                    </strong>
+                                    <small class="donor-username">@{{ donor.user.username }}</small>
+                                </td>
+                                <td class="donor-email">
+                                    {% if donor.user.email %}{{ donor.user.email }}{% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% if donor.user.phone_number %}{{ donor.user.phone_number }}{% else %}—{% endif %}
+                                </td>
+                                <td><span class="blood-group-badge">{{ donor.get_blood_group_display }}</span></td>
+                                <td>{{ donor.city }}, {{ donor.district }}</td>
+                                <td>
+                                    {% if donor.is_available %}
+                                    <span class="availability-badge available">Available</span>
+                                    {% else %}
+                                    <span class="availability-badge unavailable">Unavailable</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ donor.created_at|date:"d M Y" }}</td>
+                                <td>
+                                    <a class="donor-view-link" href="{% url 'donor_details' donor.id %}"
+                                        aria-label="View details for {{ donor.user.username }}">
+                                        View <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="8" class="donor-empty-cell">
+                                    <div class="donor-empty-state">
+                                        <span class="donor-empty-icon">
+                                            <i class="fa-solid fa-hand-holding-medical" aria-hidden="true"></i>
+                                        </span>
+                                        {% if total_donors %}
+                                        <h3>No matching donors</h3>
+                                        <p>Try adjusting your search or filters to find donor records.</p>
+                                        <a href="{% url 'donor_management' %}" class="reset-filters">
+                                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset Filters
+                                        </a>
+                                        {% else %}
+                                        <h3>No donor profiles yet</h3>
+                                        <p>Registered donor profiles will appear here when available.</p>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="donor-pagination" aria-label="Donor list pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    <div>
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}"
+                            rel="prev">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous
+                        </a>
+                        {% else %}
+                        <span class="disabled"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous</span>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}"
+                            rel="next">
+                            Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        {% else %}
+                        <span class="disabled">Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+    <script src="{% static 'js/donor-management.js' %}" defer></script>
+</body>
+
+</html>

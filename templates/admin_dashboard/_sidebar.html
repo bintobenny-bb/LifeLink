@@ -1,0 +1,68 @@
+<aside class="sidebar">
+    <div class="brand">
+        <span class="brand-icon">+</span>
+        <span>LifeLink</span>
+    </div>
+
+    <div class="sidebar-label">MAIN MENU</div>
+
+    <nav class="sidebar-nav">
+        <a href="{% url 'admin_dashboard' %}"
+            class="nav-link{% if active_nav == 'overview' %} active{% endif %}"
+            {% if active_nav == 'overview' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-chart-pie"></i>
+            <span>Overview</span>
+        </a>
+        <a href="{% url 'hospital_management' %}"
+            class="nav-link{% if active_nav == 'hospitals' %} active{% endif %}"
+            {% if active_nav == 'hospitals' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-hospital"></i>
+            <span>Hospitals</span>
+        </a>
+        <a href="{% url 'user_management' %}"
+            class="nav-link{% if active_nav == 'users' %} active{% endif %}"
+            {% if active_nav == 'users' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-users"></i>
+            <span>Users</span>
+        </a>
+        <a href="{% url 'donor_management' %}"
+            class="nav-link{% if active_nav == 'donors' %} active{% endif %}"
+            {% if active_nav == 'donors' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-hand-holding-medical"></i>
+            <span>Donors</span>
+        </a>
+        <a href="{% url 'patient_management' %}"
+            class="nav-link{% if active_nav == 'patients' %} active{% endif %}"
+            {% if active_nav == 'patients' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-user-injured"></i>
+            <span>Patients</span>
+        </a>
+        <a href="{% url 'admin:inventory_bloodinventory_changelist' %}" class="nav-link">
+            <i class="fa-solid fa-droplet"></i>
+            <span>Blood Inventory</span>
+        </a>
+        <a href="{% url 'admin:requests_app_bloodrequest_changelist' %}" class="nav-link">
+            <i class="fa-solid fa-file-medical"></i>
+            <span>Blood Requests</span>
+        </a>
+        <a href="{% url 'admin:notifications_notification_changelist' %}" class="nav-link">
+            <i class="fa-solid fa-bell"></i>
+            <span>Notifications</span>
+        </a>
+    </nav>
+
+    <div class="sidebar-bottom">
+        <a href="{% url 'admin:index' %}" class="nav-link">
+            <i class="fa-solid fa-gears"></i>
+            <span>Django Admin</span>
+        </a>
+
+        <form method="POST" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="nav-link logout-link">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Logout</span>
+            </button>
+        </form>
+    </div>
+</aside>

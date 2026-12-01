@@ -4,13 +4,14 @@ from django.contrib import messages
 from django.db import transaction
 
 from .forms import HospitalRegistrationForm, HospitalProfileForm
+from .models import HospitalProfile
 
 
 def hospital_register(request):
 
     # Prevent logged-in users from creating another account
     if request.user.is_authenticated:
-        return redirect("dashboard")
+        return redirect("home")
 
     if request.method == "POST":
         account_form = HospitalRegistrationForm(request.POST)
@@ -58,9 +59,15 @@ def hospital_dashboard(request):
         )
         return redirect("home")
 
-    hospital = request.user.hospital_profile
+    hospital = HospitalProfile.objects.filter(user=request.user).first()
+    if hospital is None:
+        messages.error(
+            request,
+            "Your account does not have a hospital profile. Contact support.",
+        )
+        return redirect("home")
 
-    if hospital.verification_status != "VERIFIED":
+    if hospital.verification_status != HospitalProfile.VerificationStatus.VERIFIED:
         return render(
             request,
             "hospitals/pending_verification.html",

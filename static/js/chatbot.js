@@ -10,6 +10,7 @@ const chatForm = document.getElementById("chatbot-form");
 const chatInput = document.getElementById("chatbot-input");
 const chatMessages = document.getElementById("chatbot-messages");
 const typingIndicator = document.getElementById("typing-indicator");
+const submitButton = chatForm.querySelector("button[type='submit']");
 
 // Open chatbot
 toggle.addEventListener("click", function () {
@@ -73,9 +74,10 @@ chatForm.addEventListener("submit", async function (event) {
     // Send message to Django AI backend
     try {
         typingIndicator.style.display = "flex";
-        chatForm.querySelector("button[type='submit']").disabled = true;
+        chatInput.disabled = true;
+        submitButton.disabled = true;
 
-        const response = await fetch("/api/ai/chat/", {
+        const response = await fetch(chatForm.dataset.apiUrl, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -89,19 +91,19 @@ chatForm.addEventListener("submit", async function (event) {
         const data = await response.json();
         typingIndicator.style.display = "none";
         chatInput.disabled = false;
-        chatForm.querySelector("button[type='submit']").disabled = false;
+        submitButton.disabled = false;
         chatInput.focus();
 
-        if (data.success) {
+        if (response.ok && data.success) {
             addMessage(data.response, "bot");
         } else {
-            addMessage("Sorry, I couldn't process your message.", "bot");
+            addMessage(data.error || "Sorry, I couldn't process your message.", "bot");
         }
 
     } catch (error) {
         typingIndicator.style.display = "none";
         chatInput.disabled = false;
-        chatForm.querySelector("button[type='submit']").disabled = false;
+        submitButton.disabled = false;
         console.error("Chatbot error:", error);
         addMessage("Unable to connect to LifeLink AI. Please try again.", "bot");
     }

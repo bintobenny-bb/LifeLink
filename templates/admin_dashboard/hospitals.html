@@ -13,82 +13,131 @@
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+    <style>
+        .verification-dialog {
+            width: min(92vw, 430px);
+            max-width: 430px;
+            margin: auto;
+            padding: 0;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: #fff;
+            color: var(--text);
+            box-shadow: 0 24px 70px rgba(23, 33, 47, .24);
+        }
+
+        .verification-dialog::backdrop {
+            background: rgba(12, 20, 31, .62);
+            backdrop-filter: blur(4px);
+        }
+
+        .confirmation-content {
+            padding: 30px;
+            text-align: center;
+        }
+
+        .confirmation-icon {
+            width: 62px;
+            height: 62px;
+            margin: 0 auto 17px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 18px;
+            background: #fff0f0;
+            color: var(--primary);
+            font-size: 25px;
+        }
+
+        .confirmation-content h2 {
+            margin: 0 0 9px;
+            color: var(--navy);
+            font-family: 'Outfit', sans-serif;
+            font-size: 21px;
+        }
+
+        .confirmation-content p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .confirmation-actions {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 25px;
+        }
+
+        .confirmation-button {
+            min-width: 112px;
+            padding: 11px 18px;
+            border: 0;
+            border-radius: 9px;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: .2s ease;
+        }
+
+        .confirmation-cancel {
+            background: #f1f4f8;
+            color: #475467;
+        }
+
+        .confirmation-cancel:hover {
+            background: #e5eaf0;
+        }
+
+        .confirmation-submit {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        .confirmation-submit:hover {
+            background: var(--primary-dark);
+        }
+
+        .confirmation-submit.approve {
+            background: #16834a;
+        }
+
+        .confirmation-submit.approve:hover {
+            background: #116b3c;
+        }
+
+        @media (max-width: 500px) {
+            .confirmation-content {
+                padding: 25px 20px;
+            }
+
+            .confirmation-actions {
+                flex-direction: column-reverse;
+            }
+
+            .confirmation-button {
+                width: 100%;
+            }
+        }
+    </style>
+
 </head>
 
 <body>
     <div class="admin-layout">
 
         <!-- Sidebar -->
-        <aside class="sidebar">
-            <div class="brand">
-                <span class="brand-icon">+</span>
-                <span>LifeLink</span>
-            </div>
-
-            <div class="sidebar-label">MAIN MENU</div>
-
-            <nav class="sidebar-nav">
-                <a href="{% url 'admin_dashboard' %}" class="nav-link">
-                    <i class="fa-solid fa-chart-pie"></i>
-                    <span>Overview</span>
-                </a>
-
-                <a href="{% url 'hospital_management' %}" class="nav-link active">
-                    <i class="fa-solid fa-hospital"></i>
-                    <span>Hospitals</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-users"></i>
-                    <span>Users</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-hand-holding-medical"></i>
-                    <span>Donors</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-user-injured"></i>
-                    <span>Patients</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-droplet"></i>
-                    <span>Blood Inventory</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-file-medical"></i>
-                    <span>Blood Requests</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-bell"></i>
-                    <span>Notifications</span>
-                </a>
-            </nav>
-
-            <div class="sidebar-bottom">
-                <a href="/admin/" class="nav-link">
-                    <i class="fa-solid fa-gears"></i>
-                    <span>Django Admin</span>
-                </a>
-
-                <form method="POST" action="{% url 'logout' %}">
-                    {% csrf_token %}
-                    <button type="submit" class="nav-link logout-link">
-                        <i class="fa-solid fa-right-from-bracket"></i>
-                        <span>Logout</span>
-                    </button>
-                </form>
-            </div>
-        </aside>
+        {% include "admin_dashboard/_sidebar.html" with active_nav="hospitals" %}
 
         <!-- Main Content -->
         <main class="main-content">
 
+            <!-- Header -->
             <header class="topbar">
+
                 <div>
                     <h1>Hospital Management</h1>
                     <p>Manage registered hospitals and verification requests.</p>
@@ -98,11 +147,13 @@
                     <div class="profile-avatar">
                         {{ request.user.username|first|upper }}
                     </div>
+
                     <div>
                         <strong>{{ request.user.username }}</strong>
                         <small>Administrator</small>
                     </div>
                 </div>
+
             </header>
 
             <!-- Statistics -->
@@ -162,8 +213,10 @@
 
                 <!-- Search -->
                 <form method="GET" class="hospital-search">
+
                     <div class="search-input">
                         <i class="fa-solid fa-magnifying-glass"></i>
+
                         <input type="text" name="q" value="{{ search_query }}"
                             placeholder="Search hospital name or registration number...">
                     </div>
@@ -177,11 +230,14 @@
                         Clear
                     </a>
                     {% endif %}
+
                 </form>
 
-                <!-- Table -->
+                <!-- Hospital Table -->
                 <div class="hospital-table-wrapper">
+
                     <table class="hospital-table">
+
                         <thead>
                             <tr>
                                 <th>Hospital Name</th>
@@ -195,74 +251,225 @@
                         </thead>
 
                         <tbody>
+
                             {% for hospital in hospitals %}
-                            <tr>
+
+                            <tr class="hospital-row" data-href="{% url 'hospital_details' hospital.id %}" tabindex="0"
+                                role="link" aria-label="View details for {{ hospital.hospital_name }}">
+
                                 <td>
                                     <strong>{{ hospital.hospital_name }}</strong>
                                 </td>
 
-                                <td>{{ hospital.registration_number }}</td>
+                                <td>
+                                    {{ hospital.registration_number }}
+                                </td>
 
                                 <td>
                                     {{ hospital.city }}, {{ hospital.district }}
                                 </td>
 
-                                <td>{{ hospital.get_hospital_type_display }}</td>
+                                <td>
+                                    {{ hospital.get_hospital_type_display }}
+                                </td>
 
                                 <td>
                                     {% if hospital.verification_status == "VERIFIED" %}
+
                                     <span class="hospital-status verified">
                                         Verified
                                     </span>
+
                                     {% elif hospital.verification_status == "PENDING" %}
+
                                     <span class="hospital-status pending">
                                         Pending
                                     </span>
+
                                     {% else %}
+
                                     <span class="hospital-status rejected">
                                         Rejected
                                     </span>
+
                                     {% endif %}
                                 </td>
 
-                                <td>{{ hospital.created_at|date:"d M Y" }}</td>
-
                                 <td>
+                                    {{ hospital.created_at|date:"d M Y" }}
+                                </td>
+
+                                <!-- Actions -->
+                                <td class="hospital-actions">
+
                                     {% if hospital.verification_status != "VERIFIED" %}
+
                                     <form method="POST"
                                         action="{% url 'update_hospital_verification' hospital.id 'VERIFIED' %}"
-                                        style="display:inline;">
+                                        class="confirm-action" data-confirm-title="Approve hospital?"
+                                        data-confirm-message="Are you sure you want to approve this hospital?">
                                         {% csrf_token %}
-                                        <button type="submit">Approve</button>
+
+                                        <button type="submit" class="approve-btn">
+                                            <i class="fa-solid fa-check"></i>
+                                            Approve
+                                        </button>
                                     </form>
+
                                     {% endif %}
 
                                     {% if hospital.verification_status != "REJECTED" %}
+
                                     <form method="POST"
                                         action="{% url 'update_hospital_verification' hospital.id 'REJECTED' %}"
-                                        style="display:inline;">
+                                        class="confirm-action" data-confirm-title="Reject hospital?"
+                                        data-confirm-message="Are you sure you want to reject this hospital?">
                                         {% csrf_token %}
-                                        <button type="submit">Reject</button>
+
+                                        <button type="submit" class="reject-btn">
+                                            <i class="fa-solid fa-xmark"></i>
+                                            Reject
+                                        </button>
                                     </form>
+
                                     {% endif %}
+
                                 </td>
+
                             </tr>
 
                             {% empty %}
+
                             <tr>
-                                <td colspan="6" class="empty-table">
-                                    No hospitals found.
+                                <td colspan="7" class="empty-table">
+                                    <i class="fa-solid fa-hospital"></i>
+                                    <p>No hospitals found.</p>
                                 </td>
                             </tr>
+
                             {% endfor %}
+
                         </tbody>
+
                     </table>
+
                 </div>
 
             </section>
 
         </main>
     </div>
+
+    <!-- Clickable Hospital Rows -->
+    <script>
+        document.querySelectorAll(".hospital-row").forEach(row => {
+
+            row.addEventListener("click", function (event) {
+
+                if (event.target.closest("button, form, a, input")) {
+                    return;
+                }
+
+                window.location.href = this.dataset.href;
+            });
+
+            row.addEventListener("keydown", function (event) {
+
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    window.location.href = this.dataset.href;
+                }
+
+            });
+
+        });
+    </script>
+
+
+    <!-- CUSTOM VERIFICATION CONFIRMATION DIALOG -->
+    <dialog class="verification-dialog" id="verificationConfirmDialog" aria-labelledby="verificationDialogTitle"
+        aria-describedby="verificationDialogMessage">
+        <div class="confirmation-content">
+            <div class="confirmation-icon" id="verificationDialogIcon">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+
+            <h2 id="verificationDialogTitle">Confirm hospital action</h2>
+            <p id="verificationDialogMessage">
+                Please confirm that you want to change this hospital's verification status.
+            </p>
+
+            <div class="confirmation-actions">
+                <button type="button" class="confirmation-button confirmation-cancel"
+                    id="verificationCancelButton">Cancel</button>
+                <button type="button" class="confirmation-button confirmation-submit"
+                    id="verificationConfirmButton">Confirm</button>
+            </div>
+        </div>
+    </dialog>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const dialog = document.getElementById("verificationConfirmDialog");
+            const title = document.getElementById("verificationDialogTitle");
+            const message = document.getElementById("verificationDialogMessage");
+            const icon = document.getElementById("verificationDialogIcon");
+            const cancelButton = document.getElementById("verificationCancelButton");
+            const confirmButton = document.getElementById("verificationConfirmButton");
+            let pendingForm = null;
+
+            document.querySelectorAll(".confirm-action").forEach(function (form) {
+                form.addEventListener("submit", function (event) {
+                    event.preventDefault();
+                    pendingForm = form;
+
+                    const isApproval = form.action.includes("/VERIFIED/");
+                    title.textContent = form.dataset.confirmTitle || "Confirm hospital action";
+                    message.textContent = form.dataset.confirmMessage || "Please confirm this action.";
+
+                    if (isApproval) {
+                        icon.innerHTML = '<i class="fa-solid fa-shield-halved"></i>';
+                        confirmButton.classList.add("approve");
+                        confirmButton.textContent = "Approve Hospital";
+                    } else {
+                        icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+                        confirmButton.classList.remove("approve");
+                        confirmButton.textContent = "Reject Hospital";
+                    }
+
+                    dialog.showModal();
+                });
+            });
+
+            cancelButton.addEventListener("click", function () {
+                pendingForm = null;
+                dialog.close();
+            });
+
+            confirmButton.addEventListener("click", function () {
+                if (!pendingForm) return;
+
+                const formToSubmit = pendingForm;
+                pendingForm = null;
+                dialog.close();
+
+                // Submit the original POST form, including its CSRF token.
+                HTMLFormElement.prototype.submit.call(formToSubmit);
+            });
+
+            dialog.addEventListener("click", function (event) {
+                if (event.target === dialog) {
+                    pendingForm = null;
+                    dialog.close();
+                }
+            });
+
+            dialog.addEventListener("close", function () {
+                pendingForm = null;
+            });
+        });
+    </script>
+
 </body>
 
 </html>

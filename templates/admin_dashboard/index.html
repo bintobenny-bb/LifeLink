@@ -20,70 +20,7 @@
     <div class="admin-layout">
 
         <!-- Sidebar -->
-        <aside class="sidebar">
-
-            <div class="brand">
-                <span class="brand-icon">+</span>
-                <span>LifeLink</span>
-            </div>
-
-            <div class="sidebar-label">MAIN MENU</div>
-
-            <nav class="sidebar-nav">
-                <a href="#" class="nav-link active">
-                    <i class="fa-solid fa-chart-pie"></i>
-                    <span>Overview</span>
-                </a>
-
-                <a href="{% url 'hospital_management' %}" class="nav-link">
-                    <i class="fa-solid fa-hospital"></i>
-                    <span>Hospitals</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-users"></i>
-                    <span>Users</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-hand-holding-medical"></i>
-                    <span>Donors</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-user-injured"></i>
-                    <span>Patients</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-droplet"></i>
-                    <span>Blood Inventory</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-file-medical"></i>
-                    <span>Blood Requests</span>
-                </a>
-
-                <a href="#" class="nav-link">
-                    <i class="fa-solid fa-bell"></i>
-                    <span>Notifications</span>
-                </a>
-            </nav>
-
-            <div class="sidebar-bottom">
-                <a href="/admin/" class="nav-link">
-                    <i class="fa-solid fa-gears"></i>
-                    <span>Django Admin</span>
-                </a>
-
-                <a href="{% url 'logout' %}" class="nav-link logout-link">
-                    <i class="fa-solid fa-right-from-bracket"></i>
-                    <span>Logout</span>
-                </a>
-            </div>
-
-        </aside>
+        {% include "admin_dashboard/_sidebar.html" with active_nav="overview" %}
 
         <!-- Main Content -->
         <main class="main-content">
@@ -122,7 +59,7 @@
                     </div>
                 </div>
 
-                <div class="stat-card">
+                <a href="{% url 'user_management' %}" class="stat-card stat-card-link">
                     <div class="stat-icon blue">
                         <i class="fa-solid fa-users"></i>
                     </div>
@@ -130,7 +67,7 @@
                         <p>Total Users</p>
                         <h2>{{ total_users }}</h2>
                     </div>
-                </div>
+                </a>
 
                 <div class="stat-card">
                     <div class="stat-icon green">

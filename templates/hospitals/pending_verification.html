@@ -70,6 +70,7 @@
 
         </div>
 
+        {% if hospital.verification_status == "PENDING" %}
         <div class="verification-notice">
             <span class="notice-icon">ℹ</span>
             <div>
@@ -81,7 +82,7 @@
                 </p>
             </div>
         </div>
-
+        {% endif %}
         <form method="POST" action="{% url 'logout' %}">
             {% csrf_token %}
 

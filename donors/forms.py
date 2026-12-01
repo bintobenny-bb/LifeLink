@@ -6,7 +6,12 @@ class DonorProfileForm(forms.ModelForm):
 
     class Meta:
         model = DonorProfile
-        exclude = ["user", "created_at", "updated_at"]
+        exclude = [
+            "user",
+            "availability_updated_at",
+            "created_at",
+            "updated_at",
+        ]
 
         widgets = {
             "date_of_birth": forms.DateInput(

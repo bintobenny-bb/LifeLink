@@ -1,32 +1,33 @@
-from ai_assistant.services.inventory_service import get_available_inventory
-from ai_assistant.prompts.system_prompt import SYSTEM_PROMPT
-import time
 import os
-from dotenv import load_dotenv
-from google import genai
+import time
+from functools import lru_cache
 
-load_dotenv()
+from google import genai
+from google.genai.errors import APIError
+
+from ai_assistant.prompts.system_prompt import SYSTEM_PROMPT
+from ai_assistant.services.inventory_service import get_available_inventory
+
 
 API_KEY = os.getenv("GEMINI_API_KEY")
-
-if not API_KEY:
-    raise ValueError("GEMINI_API_KEY is missing from environment variables.")
-
-client = genai.Client(api_key=API_KEY)
-
 MODEL_NAME = "gemini-3.5-flash-lite"
+MAX_RETRIES = 3
+
+
+class AIServiceUnavailable(Exception):
+    pass
+
+
+@lru_cache(maxsize=1)
+def _get_client():
+    if not API_KEY:
+        raise AIServiceUnavailable("GEMINI_API_KEY is not configured.")
+    return genai.Client(api_key=API_KEY)
 
 
 def generate_response(prompt: str) -> str:
-    """
-    Generate a LifeLink AI response using Gemini
-    with live blood inventory database context.
-    """
-
-    # Fetch live inventory from database
+    client = _get_client()
     inventory_data = get_available_inventory()
-
-    # Convert inventory records into readable context
     inventory_context = (
         "\n".join(
             [
@@ -41,7 +42,6 @@ def generate_response(prompt: str) -> str:
         else "No currently available blood inventory records found."
     )
 
-    # Build Gemini prompt
     full_prompt = f"""
 {SYSTEM_PROMPT}
 
@@ -60,31 +60,25 @@ USER MESSAGE:
 {prompt}
 """
 
-    max_retries = 3
-
-    for attempt in range(max_retries):
+    for attempt in range(MAX_RETRIES):
         try:
             response = client.models.generate_content(
                 model=MODEL_NAME,
                 contents=full_prompt,
             )
-
-            if response.text:
-                return response.text.strip()
-
-            return "I'm sorry, I couldn't generate a response."
-
-        except Exception as e:
-            error_message = str(e)
-
-            if ("503" in error_message or "429" in error_message) and attempt < max_retries - 1:
+        except APIError as error:
+            if error.code in {429, 503} and attempt < MAX_RETRIES - 1:
                 wait_time = 2 ** (attempt + 1)
-                print(
-                    f"Gemini temporarily unavailable. Retrying in {wait_time} seconds...")
                 time.sleep(wait_time)
                 continue
 
-            print(f"Gemini API Error: {e}")
-            return "I'm temporarily unable to respond. Please try again later."
+            raise AIServiceUnavailable(
+                "The Gemini service request failed."
+            ) from error
 
-    return "I'm temporarily unable to respond. Please try again later."
+        if response.text:
+            return response.text.strip()
+
+        raise AIServiceUnavailable("The Gemini service returned no response.")
+
+    raise AIServiceUnavailable("The Gemini service is temporarily unavailable.")

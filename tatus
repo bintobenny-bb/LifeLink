@@ -1,0 +1,11 @@
+ accounts/urls.py     |   7 [32m+[m[31m-[m
+ accounts/views.py    |  23 [32m+++++[m[31m-[m
+ config/settings.py   |   4 [32m+[m[31m-[m
+ config/urls.py       |   6 [32m++[m
+ config/views.py      | 133 [32m+++++++++++++++++++++++++++++[m[31m-[m
+ hospitals/admin.py   |  87 [32m+++++++++++++++++++[m[31m-[m
+ hospitals/models.py  |  17 [32m++++[m
+ hospitals/views.py   |  75 [32m++++++++++++++++[m[31m-[m
+ static/css/style.css | 223 [32m+++++++++++++++++++++++++++++++++++++++++++++++++++[m
+ templates/home.html  |   4 [32m+[m[31m-[m
+ 10 files changed, 566 insertions(+), 13 deletions(-)

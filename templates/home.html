@@ -13,10 +13,9 @@
 </head>
 
 <body>
-    {% csrf_token %}
     <!-- Navigation -->
     <header class="navbar">
-        <a href="/" class="logo">
+        <a href="{% url 'home' %}" class="logo">
             <span class="logo-icon">+</span>
             LifeLink
         </a>
@@ -31,7 +30,13 @@
 
         <div class="nav-actions">
             {% if request.user.is_authenticated %}
+            {% if request.user.role == "ADMIN" and request.user.is_staff %}
+            <a href="{% url 'admin_dashboard' %}" class="login-btn">Dashboard</a>
+            {% elif request.user.role == "HOSPITAL" %}
+            <a href="{% url 'hospital_dashboard' %}" class="login-btn">Dashboard</a>
+            {% else %}
             <a href="{% url 'dashboard' %}" class="login-btn">Dashboard</a>
+            {% endif %}
 
             <form method="POST" action="{% url 'logout' %}">
                 {% csrf_token %}
@@ -135,14 +140,14 @@
         <section class="cta" id="contact">
             <h2>Be a Hero. Donate Blood.</h2>
             <p>Your one donation could help save someone's life.</p>
-            <a href="#" class="cta-btn">Join LifeLink Today →</a>
+            <a href="{% url 'register' %}" class="cta-btn">Join LifeLink Today →</a>
         </section>
 
     </main>
 
     <!-- Footer -->
     <footer class="footer">
-        <a href="/" class="logo">
+        <a href="{% url 'home' %}" class="logo">
             <span class="logo-icon">+</span>
             LifeLink
         </a>
@@ -154,8 +159,7 @@
     <!-- LifeLink AI Chatbot -->
     <div class="chatbot-container">
 
-        <button class="chatbot-toggle" id="chatbot-toggle"
-            onclick="document.getElementById('chatbot-window').style.display='flex'">
+        <button class="chatbot-toggle" id="chatbot-toggle">
             ❤️
         </button>
 
@@ -182,7 +186,8 @@
                 </div>
             </div>
 
-            <form class="chatbot-input" id="chatbot-form">
+            <form class="chatbot-input" id="chatbot-form" data-api-url="{% url 'chat_api' %}">
+                {% csrf_token %}
                 <input type="text" id="chatbot-input" placeholder="Ask me anything..." autocomplete="off" required>
 
                 <button type="submit">➤</button>
