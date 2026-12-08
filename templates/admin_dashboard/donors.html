@@ -36,7 +36,7 @@
 
             <section class="donor-overview" aria-label="Donor overview">
                 <a class="stat-card stat-card-link{% if not selected_availability %} is-selected{% endif %}"
-                    href="?{{ total_filter_query }}"
+                    href="{% url 'donor_management' %}"
                     {% if not selected_availability %}aria-current="page"{% endif %}>
                     <div class="stat-icon blue"><i class="fa-solid fa-users"></i></div>
                     <div>
@@ -45,7 +45,7 @@
                     </div>
                 </a>
                 <a class="stat-card stat-card-link{% if selected_availability == 'available' %} is-selected{% endif %}"
-                    href="?{{ available_filter_query }}"
+                    href="{% url 'donor_management' %}?availability=available"
                     {% if selected_availability == 'available' %}aria-current="page"{% endif %}>
                     <div class="stat-icon green"><i class="fa-solid fa-circle-check"></i></div>
                     <div>
@@ -54,7 +54,7 @@
                     </div>
                 </a>
                 <a class="stat-card stat-card-link{% if selected_availability == 'unavailable' %} is-selected{% endif %}"
-                    href="?{{ unavailable_filter_query }}"
+                    href="{% url 'donor_management' %}?availability=unavailable"
                     {% if selected_availability == 'unavailable' %}aria-current="page"{% endif %}>
                     <div class="stat-icon red"><i class="fa-solid fa-circle-minus"></i></div>
                     <div>

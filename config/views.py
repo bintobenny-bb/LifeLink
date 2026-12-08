@@ -1,21 +1,42 @@
 import csv
+import os
+from datetime import timedelta
 from functools import wraps
 
+from django.conf import settings
+from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.forms import PasswordChangeForm
+from django.db.models.deletion import ProtectedError
+
+from accounts.forms import (
+    AdminAccountSettingsForm,
+    AdminUserCreateForm,
+    AdminUserUpdateForm,
+)
 from accounts.models import User
 from hospitals.models import HospitalProfile
 from donors.models import DonorProfile
 from patients.models import PatientProfile
-from requests_app.models import BloodRequest
+from requests_app.forms import BloodRequestForm
+from requests_app.models import BloodRequest, OPEN_REQUEST_STATUSES
 from inventory.models import BloodInventory
+from notifications.forms import NotificationForm
+from notifications.models import Notification
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.http import HttpResponse, QueryDict
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.db.models.functions import Lower
+
+from inventory.forms import BloodInventoryForm, validate_available_inventory_rules
+
+
+_PAGE_SIZE_CHOICES = (10, 15)
 
 
 def staff_admin_required(message):
@@ -43,26 +64,94 @@ def home(request):
 @staff_admin_required('You are not authorized to access the admin dashboard.')
 def admin_dashboard(request):
     total_users = User.objects.count()
-
     total_hospitals = HospitalProfile.objects.count()
-
     total_donors = DonorProfile.objects.count()
+    total_patients = PatientProfile.objects.count()
 
-    available_units = BloodInventory.objects.filter(
-        hospital__verification_status=HospitalProfile.VerificationStatus.VERIFIED,
-        inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
-        testing_status=BloodInventory.TestingStatus.CLEARED,
-        expiry_date__gt=timezone.localdate(),
-        units_available__gt=0
-    ).aggregate(
-        total=Sum("units_available")
-    )["total"] or 0
+    available_qs = BloodInventory.objects.available()
+    available_units = (
+        available_qs.aggregate(total=Sum("units_available"))["total"] or 0
+    )
+    pending_requests = BloodRequest.objects.filter(
+        status=BloodRequest.RequestStatus.PENDING
+    ).count()
+    emergency_requests = BloodRequest.objects.filter(
+        priority=BloodRequest.Priority.EMERGENCY
+    ).count()
+    unread_notifications = Notification.objects.filter(is_read=False).count()
+
+    recent_donors = (
+        DonorProfile.objects.select_related("user")
+        .order_by("-created_at", "-id")[:5]
+    )
+    recent_requests = (
+        BloodRequest.objects.select_related(
+            "patient__user",
+            "requesting_hospital",
+            "requested_by",
+        )
+        .order_by("-created_at", "-id")[:5]
+    )
+
+    units_by_group = {
+        row["blood_group"]: row["units"] or 0
+        for row in available_qs.values("blood_group").annotate(
+            units=Sum("units_available")
+        )
+    }
+    max_group_units = max(units_by_group.values(), default=0)
+    inventory_by_group = [
+        {
+            "value": value,
+            "label": label,
+            "units": units_by_group.get(value, 0),
+            "share": round(units_by_group.get(value, 0) * 100 / available_units)
+            if available_units
+            else 0,
+            "bar_width": round(
+                units_by_group.get(value, 0) * 100 / max_group_units
+            )
+            if max_group_units
+            else 0,
+        }
+        for value, label in BloodInventory.BloodGroup.choices
+    ]
+
+    total_requests = BloodRequest.objects.count()
+    counts_by_status = {
+        row["status"]: row["total"]
+        for row in BloodRequest.objects.values("status").annotate(
+            total=Count("id")
+        )
+    }
+    request_status_stats = [
+        {
+            "value": value,
+            "label": label,
+            "count": counts_by_status.get(value, 0),
+            "percentage": round(
+                counts_by_status.get(value, 0) * 100 / total_requests
+            )
+            if total_requests
+            else 0,
+        }
+        for value, label in BloodRequest.RequestStatus.choices
+    ]
 
     context = {
         "total_users": total_users,
         "total_hospitals": total_hospitals,
         "total_donors": total_donors,
+        "total_patients": total_patients,
         "available_units": available_units,
+        "pending_requests": pending_requests,
+        "emergency_requests": emergency_requests,
+        "total_requests": total_requests,
+        "unread_notifications": unread_notifications,
+        "recent_donors": recent_donors,
+        "recent_requests": recent_requests,
+        "inventory_by_group": inventory_by_group,
+        "request_status_stats": request_status_stats,
     }
 
     return render(
@@ -75,28 +164,72 @@ def admin_dashboard(request):
 @staff_admin_required('You are not authorized to access hospital management.')
 def hospital_management(request):
     search_query = request.GET.get("q", "").strip()
+    selected_status = request.GET.get("status", "").strip()
+    selected_sort = request.GET.get("sort", "newest").strip()
+    valid_statuses = {
+        value for value, _ in HospitalProfile.VerificationStatus.choices
+    }
+    if selected_status not in valid_statuses:
+        selected_status = ""
+    if selected_sort not in {"newest", "oldest", "name_asc"}:
+        selected_sort = "newest"
 
-    hospitals = HospitalProfile.objects.all().order_by("-created_at")
+    hospitals = HospitalProfile.objects.all()
+
+    if selected_status:
+        hospitals = hospitals.filter(verification_status=selected_status)
 
     if search_query:
         hospitals = hospitals.filter(
             Q(hospital_name__icontains=search_query)
             | Q(registration_number__icontains=search_query)
+            | Q(city__icontains=search_query)
+            | Q(district__icontains=search_query)
         )
 
+    if selected_sort == "oldest":
+        hospitals = hospitals.order_by("created_at", "id")
+    elif selected_sort == "name_asc":
+        hospitals = hospitals.order_by(Lower("hospital_name"), "id")
+    else:
+        hospitals = hospitals.order_by("-created_at", "-id")
+
+    page_size = _get_page_size(request)
+    filtered_hospital_count = hospitals.count()
+    page_obj = Paginator(hospitals, page_size).get_page(
+        request.GET.get("page")
+    )
+
+    params = QueryDict("", mutable=True)
+    if search_query:
+        params["q"] = search_query
+    if selected_status:
+        params["status"] = selected_status
+    params["sort"] = selected_sort
+    params["per_page"] = str(page_size)
+
+    status = HospitalProfile.VerificationStatus
+    status_counts = dict(
+        HospitalProfile.objects.values_list("verification_status")
+        .annotate(total=Count("id")),
+    )
+
     context = {
-        "hospitals": hospitals,
+        "hospitals": page_obj.object_list,
+        "page_obj": page_obj,
+        "page_size": page_size,
+        "page_size_choices": _PAGE_SIZE_CHOICES,
+        "filtered_hospital_count": filtered_hospital_count,
+        "range_start": page_obj.start_index(),
+        "range_end": page_obj.end_index(),
+        "pagination_query": params.urlencode(),
         "search_query": search_query,
+        "selected_status": selected_status,
+        "selected_sort": selected_sort,
         "total_hospitals": HospitalProfile.objects.count(),
-        "pending_hospitals": HospitalProfile.objects.filter(
-            verification_status="PENDING"
-        ).count(),
-        "verified_hospitals": HospitalProfile.objects.filter(
-            verification_status="VERIFIED"
-        ).count(),
-        "rejected_hospitals": HospitalProfile.objects.filter(
-            verification_status="REJECTED"
-        ).count(),
+        "pending_hospitals": status_counts.get(status.PENDING, 0),
+        "verified_hospitals": status_counts.get(status.VERIFIED, 0),
+        "rejected_hospitals": status_counts.get(status.REJECTED, 0),
     }
 
     return render(
@@ -136,14 +269,32 @@ def update_hospital_verification(request, hospital_id, status):
         return redirect("hospital_management")
 
     hospital.verification_status = status
-    hospital.save()
+    hospital.save(update_fields=["verification_status", "updated_at"])
 
     if status == HospitalProfile.VerificationStatus.VERIFIED:
+        Notification.objects.create(
+            recipient=hospital.user,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title="Hospital Account Verified",
+            message=(
+                f"{hospital.hospital_name} has been verified by a LifeLink "
+                "administrator. You can now access your hospital portal."
+            ),
+        )
         messages.success(
             request,
             f"{hospital.hospital_name} has been successfully verified."
         )
     else:
+        Notification.objects.create(
+            recipient=hospital.user,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title="Hospital Verification Update",
+            message=(
+                f"Your hospital registration for {hospital.hospital_name} "
+                "was rejected. Please contact the LifeLink administrator."
+            ),
+        )
         messages.warning(
             request,
             f"{hospital.hospital_name} has been rejected."
@@ -156,6 +307,13 @@ def update_hospital_verification(request, hospital_id, status):
 def user_management(request):
     search_query = request.GET.get("q", "").strip()
     selected_role = request.GET.get("role", "").strip()
+    selected_status = request.GET.get("status", "").strip()
+    selected_sort = request.GET.get("sort", "username_asc").strip()
+
+    if selected_status not in {"active", "inactive"}:
+        selected_status = ""
+    if selected_sort not in {"username_asc", "newest", "oldest"}:
+        selected_sort = "username_asc"
 
     users = User.objects.all()
 
@@ -163,25 +321,64 @@ def user_management(request):
         users = users.filter(
             Q(username__icontains=search_query)
             | Q(email__icontains=search_query)
+            | Q(first_name__icontains=search_query)
+            | Q(last_name__icontains=search_query)
             | Q(phone_number__icontains=search_query)
         )
 
-    if selected_role in ["ADMIN", "INDIVIDUAL", "HOSPITAL"]:
+    if selected_role in [User.Role.ADMIN, User.Role.INDIVIDUAL, User.Role.HOSPITAL]:
         users = users.filter(role=selected_role)
 
-    users = users.order_by(Lower("username"), "id")
+    if selected_status == "active":
+        users = users.filter(is_active=True)
+    elif selected_status == "inactive":
+        users = users.filter(is_active=False)
+
+    if selected_sort == "newest":
+        users = users.order_by("-date_joined", "-id")
+    elif selected_sort == "oldest":
+        users = users.order_by("date_joined", "id")
+    else:
+        users = users.order_by(Lower("username"), "id")
+
+    page_size = _get_page_size(request)
+    filtered_user_count = users.count()
+    page_obj = Paginator(users, page_size).get_page(request.GET.get("page"))
+
+    params = QueryDict("", mutable=True)
+    if search_query:
+        params["q"] = search_query
+    if selected_role in [User.Role.ADMIN, User.Role.INDIVIDUAL, User.Role.HOSPITAL]:
+        params["role"] = selected_role
+    if selected_status:
+        params["status"] = selected_status
+    params["sort"] = selected_sort
+    params["per_page"] = str(page_size)
+
+    role_counts = dict(
+        User.objects.values_list("role").annotate(total=Count("id"))
+    )
 
     context = {
-        "users": users,
+        "users": page_obj.object_list,
+        "page_obj": page_obj,
+        "page_size": page_size,
+        "page_size_choices": _PAGE_SIZE_CHOICES,
+        "filtered_user_count": filtered_user_count,
+        "range_start": page_obj.start_index(),
+        "range_end": page_obj.end_index(),
+        "pagination_query": params.urlencode(),
         "search_query": search_query,
         "selected_role": selected_role,
-        "selected_individual": selected_role == "INDIVIDUAL",
-        "selected_hospital": selected_role == "HOSPITAL",
-        "selected_admin": selected_role == "ADMIN",
+        "selected_status": selected_status,
+        "selected_sort": selected_sort,
+        "selected_individual": selected_role == User.Role.INDIVIDUAL,
+        "selected_hospital": selected_role == User.Role.HOSPITAL,
+        "selected_admin": selected_role == User.Role.ADMIN,
         "total_users": User.objects.count(),
-        "individual_users": User.objects.filter(role="INDIVIDUAL").count(),
-        "hospital_users": User.objects.filter(role="HOSPITAL").count(),
-        "admin_users": User.objects.filter(role="ADMIN").count(),
+        "individual_users": role_counts.get(User.Role.INDIVIDUAL, 0),
+        "hospital_users": role_counts.get(User.Role.HOSPITAL, 0),
+        "admin_users": role_counts.get(User.Role.ADMIN, 0),
     }
 
     return render(
@@ -189,6 +386,88 @@ def user_management(request):
         "admin_dashboard/users.html",
         context
     )
+
+
+@staff_admin_required("You are not authorized to add users.")
+def user_add(request):
+    if request.method == "POST":
+        form = AdminUserCreateForm(request.POST)
+        if form.is_valid():
+            created_user = form.save()
+            messages.success(
+                request,
+                f"User account {created_user.username} has been created.",
+            )
+            return redirect("user_details", user_id=created_user.id)
+    else:
+        form = AdminUserCreateForm()
+
+    return render(
+        request,
+        "admin_dashboard/user_form.html",
+        {
+            "form": form,
+            "is_edit": False,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to edit users.")
+def user_edit(request, user_id):
+    selected_user = get_object_or_404(User, id=user_id)
+    editing_self = selected_user.id == request.user.id
+
+    if request.method == "POST":
+        form = AdminUserUpdateForm(
+            request.POST,
+            instance=selected_user,
+            editing_self=editing_self,
+        )
+        if form.is_valid():
+            updated_user = form.save()
+            messages.success(
+                request,
+                f"User account {updated_user.username} has been updated.",
+            )
+            return redirect("user_details", user_id=updated_user.id)
+    else:
+        form = AdminUserUpdateForm(
+            instance=selected_user,
+            editing_self=editing_self,
+        )
+
+    return render(
+        request,
+        "admin_dashboard/user_form.html",
+        {
+            "form": form,
+            "selected_user": selected_user,
+            "is_edit": True,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to delete users.")
+@require_POST
+def user_delete(request, user_id):
+    selected_user = get_object_or_404(User, id=user_id)
+
+    if selected_user.id == request.user.id:
+        messages.error(request, "You cannot delete your own account.")
+        return redirect("user_details", user_id=user_id)
+
+    username = selected_user.username
+    try:
+        selected_user.delete()
+    except ProtectedError:
+        messages.error(
+            request,
+            f"Cannot delete {username} because linked blood requests or protected records reference this account.",
+        )
+        return redirect("user_details", user_id=user_id)
+
+    messages.success(request, f"User account {username} has been deleted.")
+    return redirect("user_management")
 
 
 @staff_admin_required('You are not authorized to view user details.')
@@ -236,10 +515,7 @@ def toggle_user_status(request, user_id):
 @staff_admin_required('You are not authorized to access donor management.')
 def donor_management(request):
     donors, filters = _get_filtered_donors(request)
-    page_size = request.GET.get("per_page", "10")
-    if page_size not in {"10", "15"}:
-        page_size = "10"
-    page_size = int(page_size)
+    page_size = _get_page_size(request)
 
     filtered_donor_count = donors.count()
     page_obj = Paginator(donors, page_size).get_page(request.GET.get("page"))
@@ -272,7 +548,7 @@ def donor_management(request):
             "donors": page_obj.object_list,
             **filters,
             "page_size": page_size,
-            "page_size_choices": (10, 15),
+            "page_size_choices": _PAGE_SIZE_CHOICES,
             "filtered_donor_count": filtered_donor_count,
             "range_start": page_obj.start_index(),
             "range_end": page_obj.end_index(),
@@ -293,6 +569,14 @@ def donor_management(request):
             "blood_group_distribution": blood_group_distribution,
         }
     )
+
+
+def _get_page_size(request):
+    """Return the validated ``per_page`` value shared by the list views."""
+    page_size = request.GET.get("per_page", "10")
+    if page_size not in {str(size) for size in _PAGE_SIZE_CHOICES}:
+        page_size = "10"
+    return int(page_size)
 
 
 def _get_filtered_donors(request):
@@ -451,6 +735,7 @@ def update_donor_availability(request, donor_id):
     if donor.is_available != is_available:
         donor.is_available = is_available
         donor.availability_updated_at = timezone.now()
+        # ``updated_at`` is ``auto_now``, so it is refreshed automatically.
         donor.save(update_fields=[
             "is_available",
             "availability_updated_at",
@@ -473,6 +758,7 @@ def patient_management(request):
     selected_gender = request.GET.get("gender", "").strip()
     selected_blood_group = request.GET.get("blood_group", "").strip()
     selected_request_status = request.GET.get("request_status", "").strip()
+    selected_has_requests = request.GET.get("has_requests") == "1"
 
     valid_genders = {value for value, _ in PatientProfile.Gender.choices}
     if selected_gender not in valid_genders:
@@ -527,24 +813,33 @@ def patient_management(request):
         )
         patients = patients.filter(Exists(matching_status_request))
 
+    if selected_has_requests:
+        matching_patient_request = BloodRequest.objects.filter(
+            patient_id=OuterRef("pk")
+        )
+        patients = patients.filter(Exists(matching_patient_request))
+
     patients = patients.order_by(Lower("user__username"), "id")
-    page_size = request.GET.get("per_page", "10")
-    if page_size not in {"10", "15"}:
-        page_size = "10"
-    page_size = int(page_size)
+    page_size = _get_page_size(request)
 
     filtered_patient_count = patients.count()
     page_obj = Paginator(patients, page_size).get_page(request.GET.get("page"))
 
     patient_requests = BloodRequest.objects.filter(patient__isnull=False)
-    patients_with_requests = PatientProfile.objects.filter(
-        blood_requests__isnull=False
-    ).distinct().count()
-    open_request_statuses = (
-        BloodRequest.RequestStatus.PENDING,
-        BloodRequest.RequestStatus.UNDER_REVIEW,
-        BloodRequest.RequestStatus.APPROVED,
-        BloodRequest.RequestStatus.PARTIALLY_FULFILLED,
+    patients_with_requests = (
+        PatientProfile.objects.filter(blood_requests__isnull=False)
+        .distinct()
+        .count()
+    )
+    request_counts = BloodRequest.objects.aggregate(
+        open=Count(
+            "id",
+            filter=Q(status__in=OPEN_REQUEST_STATUSES),
+        ),
+        emergency=Count(
+            "id",
+            filter=Q(priority=BloodRequest.Priority.EMERGENCY),
+        ),
     )
 
     filters = {
@@ -552,6 +847,7 @@ def patient_management(request):
         "selected_gender": selected_gender,
         "selected_blood_group": selected_blood_group,
         "selected_request_status": selected_request_status,
+        "selected_has_requests": selected_has_requests,
     }
 
     return render(
@@ -565,7 +861,7 @@ def patient_management(request):
             "blood_group_choices": BloodRequest.BloodGroup.choices,
             "request_status_choices": BloodRequest.RequestStatus.choices,
             "page_size": page_size,
-            "page_size_choices": (10, 15),
+            "page_size_choices": _PAGE_SIZE_CHOICES,
             "filtered_patient_count": filtered_patient_count,
             "range_start": page_obj.start_index(),
             "range_end": page_obj.end_index(),
@@ -573,12 +869,8 @@ def patient_management(request):
             "total_patients": PatientProfile.objects.count(),
             "patients_with_requests": patients_with_requests,
             "total_patient_requests": patient_requests.count(),
-            "open_patient_requests": patient_requests.filter(
-                status__in=open_request_statuses
-            ).count(),
-            "emergency_patient_requests": patient_requests.filter(
-                priority=BloodRequest.Priority.EMERGENCY
-            ).count(),
+            "open_blood_requests": request_counts["open"],
+            "emergency_blood_requests": request_counts["emergency"],
         }
     )
 
@@ -593,6 +885,8 @@ def _patient_filter_query(filters, page_size):
         params["blood_group"] = filters["selected_blood_group"]
     if filters["selected_request_status"]:
         params["request_status"] = filters["selected_request_status"]
+    if filters["selected_has_requests"]:
+        params["has_requests"] = "1"
     params["per_page"] = str(page_size)
     return params.urlencode()
 
@@ -615,4 +909,1231 @@ def patient_details(request, patient_id):
             "patient": patient,
             "blood_requests": blood_requests,
         }
+    )
+
+
+_INVENTORY_SORT_MAP = {
+    "expiry_asc": ("expiry_date", "id"),
+    "expiry_desc": ("-expiry_date", "-id"),
+    "newest": ("-created_at", "-id"),
+    "units_desc": ("-units_available", "expiry_date", "id"),
+    "units_asc": ("units_available", "expiry_date", "id"),
+    "hospital_asc": (Lower("hospital__hospital_name"), "expiry_date", "id"),
+}
+
+
+def _get_filtered_inventory(request):
+    search_query = request.GET.get("q", "").strip()
+    selected_blood_group = request.GET.get("blood_group", "").strip()
+    selected_component = request.GET.get("component", "").strip()
+    selected_hospital = request.GET.get("hospital", "").strip()
+    selected_testing_status = request.GET.get("testing_status", "").strip()
+    selected_inventory_status = request.GET.get("inventory_status", "").strip()
+    selected_scope = request.GET.get("scope", "").strip()
+    selected_sort = request.GET.get("sort", "expiry_asc").strip()
+
+    if selected_blood_group not in {
+        value for value, _ in BloodInventory.BloodGroup.choices
+    }:
+        selected_blood_group = ""
+
+    if selected_component not in {
+        value for value, _ in BloodInventory.Component.choices
+    }:
+        selected_component = ""
+
+    if selected_testing_status not in {
+        value for value, _ in BloodInventory.TestingStatus.choices
+    }:
+        selected_testing_status = ""
+
+    if selected_inventory_status not in {
+        value for value, _ in BloodInventory.InventoryStatus.choices
+    }:
+        selected_inventory_status = ""
+
+    if selected_scope not in {"available", "expired"}:
+        selected_scope = ""
+
+    if selected_sort not in _INVENTORY_SORT_MAP:
+        selected_sort = "expiry_asc"
+
+    try:
+        hospital_id = int(selected_hospital) if selected_hospital else None
+    except ValueError:
+        hospital_id = None
+        selected_hospital = ""
+
+    today = timezone.localdate()
+    inventory_qs = BloodInventory.objects.select_related("hospital")
+
+    if selected_scope == "available":
+        inventory_qs = inventory_qs.available()
+    elif selected_scope == "expired":
+        inventory_qs = inventory_qs.filter(expiry_date__lte=today)
+
+    if search_query:
+        inventory_qs = inventory_qs.filter(
+            Q(hospital__hospital_name__icontains=search_query)
+            | Q(batch_number__icontains=search_query)
+        )
+
+    if selected_blood_group:
+        inventory_qs = inventory_qs.filter(blood_group=selected_blood_group)
+
+    if selected_component:
+        inventory_qs = inventory_qs.filter(component=selected_component)
+
+    if hospital_id is not None:
+        inventory_qs = inventory_qs.filter(hospital_id=hospital_id)
+
+    if selected_testing_status:
+        inventory_qs = inventory_qs.filter(
+            testing_status=selected_testing_status
+        )
+
+    if selected_inventory_status:
+        inventory_qs = inventory_qs.filter(
+            inventory_status=selected_inventory_status
+        )
+
+    inventory_qs = inventory_qs.order_by(*_INVENTORY_SORT_MAP[selected_sort])
+
+    return inventory_qs, {
+        "search_query": search_query,
+        "selected_blood_group": selected_blood_group,
+        "selected_component": selected_component,
+        "selected_hospital": str(hospital_id) if hospital_id is not None else "",
+        "selected_testing_status": selected_testing_status,
+        "selected_inventory_status": selected_inventory_status,
+        "selected_scope": selected_scope,
+        "selected_sort": selected_sort,
+    }
+
+
+def _inventory_filter_query(filters, page_size):
+    params = QueryDict("", mutable=True)
+    if filters["search_query"]:
+        params["q"] = filters["search_query"]
+    if filters["selected_blood_group"]:
+        params["blood_group"] = filters["selected_blood_group"]
+    if filters["selected_component"]:
+        params["component"] = filters["selected_component"]
+    if filters["selected_hospital"]:
+        params["hospital"] = filters["selected_hospital"]
+    if filters["selected_testing_status"]:
+        params["testing_status"] = filters["selected_testing_status"]
+    if filters["selected_inventory_status"]:
+        params["inventory_status"] = filters["selected_inventory_status"]
+    if filters["selected_scope"]:
+        params["scope"] = filters["selected_scope"]
+    params["sort"] = filters["selected_sort"]
+    params["per_page"] = str(page_size)
+    return params.urlencode()
+
+
+@staff_admin_required("You are not authorized to access blood inventory management.")
+def inventory_management(request):
+    inventory_qs, filters = _get_filtered_inventory(request)
+    page_size = _get_page_size(request)
+
+    filtered_count = inventory_qs.count()
+    page_obj = Paginator(inventory_qs, page_size).get_page(
+        request.GET.get("page")
+    )
+
+    today = timezone.localdate()
+    total_records = BloodInventory.objects.count()
+    available_units = (
+        BloodInventory.objects.available().aggregate(
+            total=Sum("units_available")
+        )["total"]
+        or 0
+    )
+    testing_pending_count = BloodInventory.objects.filter(
+        testing_status=BloodInventory.TestingStatus.PENDING
+    ).count()
+    quarantined_units = (
+        BloodInventory.objects.filter(
+            inventory_status=BloodInventory.InventoryStatus.QUARANTINED
+        ).aggregate(total=Sum("units_available"))["total"]
+        or 0
+    )
+    expired_count = BloodInventory.objects.filter(
+        expiry_date__lte=today
+    ).count()
+
+    hospital_choices = (
+        HospitalProfile.objects.filter(
+            Q(verification_status=HospitalProfile.VerificationStatus.VERIFIED)
+            | Q(blood_inventory__isnull=False)
+        )
+        .distinct()
+        .order_by("hospital_name")
+    )
+
+    return render(
+        request,
+        "admin_dashboard/inventory.html",
+        {
+            "inventory_items": page_obj.object_list,
+            "page_obj": page_obj,
+            **filters,
+            "today": today,
+            "blood_group_choices": BloodInventory.BloodGroup.choices,
+            "component_choices": BloodInventory.Component.choices,
+            "testing_status_choices": BloodInventory.TestingStatus.choices,
+            "inventory_status_choices": BloodInventory.InventoryStatus.choices,
+            "hospital_choices": hospital_choices,
+            "page_size": page_size,
+            "page_size_choices": _PAGE_SIZE_CHOICES,
+            "filtered_count": filtered_count,
+            "range_start": page_obj.start_index(),
+            "range_end": page_obj.end_index(),
+            "pagination_query": _inventory_filter_query(filters, page_size),
+            "total_records": total_records,
+            "available_units": available_units,
+            "testing_pending_count": testing_pending_count,
+            "quarantined_units": quarantined_units,
+            "expired_count": expired_count,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to add blood inventory.")
+def inventory_add(request):
+    if request.method == "POST":
+        form = BloodInventoryForm(request.POST)
+        if form.is_valid():
+            item = form.save()
+            messages.success(
+                request,
+                f"Inventory batch {item.batch_number} has been added.",
+            )
+            return redirect("inventory_detail", inventory_id=item.id)
+    else:
+        form = BloodInventoryForm()
+
+    return render(
+        request,
+        "admin_dashboard/inventory_form.html",
+        {
+            "form": form,
+            "is_edit": False,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to view blood inventory details.")
+def inventory_detail(request, inventory_id):
+    item = get_object_or_404(
+        BloodInventory.objects.select_related("hospital"),
+        id=inventory_id,
+    )
+    today = timezone.localdate()
+    is_expired = item.expiry_date <= today
+    is_effectively_available = (
+        BloodInventory.objects.available().filter(pk=item.pk).exists()
+    )
+
+    return render(
+        request,
+        "admin_dashboard/inventory_details.html",
+        {
+            "item": item,
+            "today": today,
+            "is_expired": is_expired,
+            "is_effectively_available": is_effectively_available,
+            "testing_status_choices": BloodInventory.TestingStatus.choices,
+            "inventory_status_choices": BloodInventory.InventoryStatus.choices,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to edit blood inventory.")
+def inventory_edit(request, inventory_id):
+    item = get_object_or_404(
+        BloodInventory.objects.select_related("hospital"),
+        id=inventory_id,
+    )
+
+    if request.method == "POST":
+        form = BloodInventoryForm(request.POST, instance=item)
+        if form.is_valid():
+            item = form.save()
+            messages.success(
+                request,
+                f"Inventory batch {item.batch_number} has been updated.",
+            )
+            return redirect("inventory_detail", inventory_id=item.id)
+    else:
+        form = BloodInventoryForm(instance=item)
+
+    return render(
+        request,
+        "admin_dashboard/inventory_form.html",
+        {
+            "form": form,
+            "item": item,
+            "is_edit": True,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to delete blood inventory.")
+@require_POST
+def inventory_delete(request, inventory_id):
+    item = get_object_or_404(BloodInventory, id=inventory_id)
+    batch_number = item.batch_number
+    item.delete()
+    messages.success(
+        request,
+        f"Inventory batch {batch_number} has been deleted.",
+    )
+    return redirect("inventory_management")
+
+
+@staff_admin_required("You are not authorized to update testing status.")
+@require_POST
+def update_inventory_testing_status(request, inventory_id):
+    item = get_object_or_404(
+        BloodInventory.objects.select_related("hospital"),
+        id=inventory_id,
+    )
+    requested_status = request.POST.get("testing_status", "").strip()
+    if requested_status not in BloodInventory.TestingStatus.values:
+        messages.error(request, "Invalid testing status.")
+        return redirect("inventory_detail", inventory_id=item.id)
+
+    if item.testing_status == requested_status:
+        messages.info(request, "The batch already has that testing status.")
+        return redirect("inventory_detail", inventory_id=item.id)
+
+    item.testing_status = requested_status
+    update_fields = ["testing_status", "updated_at"]
+
+    if (
+        item.inventory_status == BloodInventory.InventoryStatus.AVAILABLE
+        and requested_status != BloodInventory.TestingStatus.CLEARED
+    ):
+        item.inventory_status = BloodInventory.InventoryStatus.QUARANTINED
+        update_fields.append("inventory_status")
+        item.save(update_fields=update_fields)
+        messages.warning(
+            request,
+            f"Testing status updated to {item.get_testing_status_display()}. "
+            "Batch was automatically moved to Quarantined because it is no longer cleared.",
+        )
+    else:
+        item.save(update_fields=update_fields)
+        messages.success(
+            request,
+            f"Testing status updated to {item.get_testing_status_display()}.",
+        )
+
+    return redirect("inventory_detail", inventory_id=item.id)
+
+
+@staff_admin_required("You are not authorized to update inventory status.")
+@require_POST
+def update_inventory_status(request, inventory_id):
+    item = get_object_or_404(
+        BloodInventory.objects.select_related("hospital"),
+        id=inventory_id,
+    )
+    requested_status = request.POST.get("inventory_status", "").strip()
+    if requested_status not in BloodInventory.InventoryStatus.values:
+        messages.error(request, "Invalid inventory status.")
+        return redirect("inventory_detail", inventory_id=item.id)
+
+    if item.inventory_status == requested_status:
+        messages.info(request, "The batch already has that inventory status.")
+        return redirect("inventory_detail", inventory_id=item.id)
+
+    try:
+        validate_available_inventory_rules(
+            hospital=item.hospital,
+            expiry_date=item.expiry_date,
+            testing_status=item.testing_status,
+            inventory_status=requested_status,
+            units_available=item.units_available,
+        )
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+        return redirect("inventory_detail", inventory_id=item.id)
+
+    item.inventory_status = requested_status
+    item.save(update_fields=["inventory_status", "updated_at"])
+    messages.success(
+        request,
+        f"Inventory status updated to {item.get_inventory_status_display()}.",
+    )
+    return redirect("inventory_detail", inventory_id=item.id)
+
+
+
+@staff_admin_required("You are not authorized to export blood inventory.")
+def inventory_export(request):
+    inventory_qs, _ = _get_filtered_inventory(request)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        'attachment; filename="lifelink-blood-inventory.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow([
+        "Batch Number",
+        "Hospital",
+        "Verification Status",
+        "Blood Group",
+        "Component",
+        "Units Available",
+        "Collection Date",
+        "Expiry Date",
+        "Testing Status",
+        "Inventory Status",
+        "Storage Location",
+        "Created At",
+    ])
+
+    for item in inventory_qs.iterator(chunk_size=1000):
+        writer.writerow([
+            _spreadsheet_safe(item.batch_number),
+            _spreadsheet_safe(item.hospital.hospital_name),
+            item.hospital.get_verification_status_display(),
+            item.get_blood_group_display(),
+            item.get_component_display(),
+            item.units_available,
+            item.collection_date.isoformat(),
+            item.expiry_date.isoformat(),
+            item.get_testing_status_display(),
+            item.get_inventory_status_display(),
+            _spreadsheet_safe(item.storage_location),
+            timezone.localtime(item.created_at).isoformat(),
+        ])
+
+    return response
+
+
+# =========================================
+# BLOOD REQUESTS MANAGEMENT
+# =========================================
+
+_REQUEST_SORT_MAP = {
+    "newest": ("-created_at", "-id"),
+    "oldest": ("created_at", "id"),
+    "required_asc": ("required_by", "id"),
+    "units_desc": ("-units_required", "-created_at"),
+    "units_asc": ("units_required", "-created_at"),
+}
+
+
+def _get_filtered_requests(request):
+    search_query = request.GET.get("q", "").strip()
+    selected_blood_group = request.GET.get("blood_group", "").strip()
+    selected_component = request.GET.get("component", "").strip()
+    selected_priority = request.GET.get("priority", "").strip()
+    selected_status = request.GET.get("status", "").strip()
+    selected_scope = request.GET.get("scope", "").strip()
+    selected_sort = request.GET.get("sort", "newest").strip()
+
+    if selected_blood_group not in {
+        value for value, _ in BloodRequest.BloodGroup.choices
+    }:
+        selected_blood_group = ""
+
+    if selected_component not in {
+        value for value, _ in BloodRequest.Component.choices
+    }:
+        selected_component = ""
+
+    if selected_priority not in {
+        value for value, _ in BloodRequest.Priority.choices
+    }:
+        selected_priority = ""
+
+    if selected_status not in {
+        value for value, _ in BloodRequest.RequestStatus.choices
+    }:
+        selected_status = ""
+
+    if selected_scope not in {"open"}:
+        selected_scope = ""
+
+    if selected_sort not in _REQUEST_SORT_MAP:
+        selected_sort = "newest"
+
+    blood_requests = BloodRequest.objects.select_related(
+        "requested_by",
+        "patient",
+        "patient__user",
+        "requesting_hospital",
+    )
+
+    if selected_scope == "open":
+        blood_requests = blood_requests.filter(
+            status__in=OPEN_REQUEST_STATUSES
+        )
+
+    if search_query:
+        blood_requests = blood_requests.filter(
+            Q(request_number__icontains=search_query)
+            | Q(requested_by__username__icontains=search_query)
+            | Q(requested_by__email__icontains=search_query)
+            | Q(patient__user__username__icontains=search_query)
+            | Q(patient__user__first_name__icontains=search_query)
+            | Q(patient__user__last_name__icontains=search_query)
+            | Q(requesting_hospital__hospital_name__icontains=search_query)
+            | Q(reason__icontains=search_query)
+        )
+
+    if selected_blood_group:
+        blood_requests = blood_requests.filter(
+            blood_group=selected_blood_group
+        )
+
+    if selected_component:
+        blood_requests = blood_requests.filter(component=selected_component)
+
+    if selected_priority:
+        blood_requests = blood_requests.filter(priority=selected_priority)
+
+    if selected_status:
+        blood_requests = blood_requests.filter(status=selected_status)
+
+    blood_requests = blood_requests.order_by(*_REQUEST_SORT_MAP[selected_sort])
+
+    return blood_requests, {
+        "search_query": search_query,
+        "selected_blood_group": selected_blood_group,
+        "selected_component": selected_component,
+        "selected_priority": selected_priority,
+        "selected_status": selected_status,
+        "selected_scope": selected_scope,
+        "selected_sort": selected_sort,
+    }
+
+
+def _request_filter_query(filters, page_size):
+    params = QueryDict("", mutable=True)
+    if filters["search_query"]:
+        params["q"] = filters["search_query"]
+    if filters["selected_blood_group"]:
+        params["blood_group"] = filters["selected_blood_group"]
+    if filters["selected_component"]:
+        params["component"] = filters["selected_component"]
+    if filters["selected_priority"]:
+        params["priority"] = filters["selected_priority"]
+    if filters["selected_status"]:
+        params["status"] = filters["selected_status"]
+    if filters["selected_scope"]:
+        params["scope"] = filters["selected_scope"]
+    params["sort"] = filters["selected_sort"]
+    params["per_page"] = str(page_size)
+    return params.urlencode()
+
+
+@staff_admin_required("You are not authorized to access blood requests.")
+def request_management(request):
+    blood_requests, filters = _get_filtered_requests(request)
+    page_size = _get_page_size(request)
+
+    filtered_count = blood_requests.count()
+    page_obj = Paginator(blood_requests, page_size).get_page(
+        request.GET.get("page")
+    )
+
+    counts = BloodRequest.objects.aggregate(
+        total=Count("id"),
+        pending=Count("id", filter=Q(status=BloodRequest.RequestStatus.PENDING)),
+        open=Count("id", filter=Q(status__in=OPEN_REQUEST_STATUSES)),
+        emergency=Count(
+            "id", filter=Q(priority=BloodRequest.Priority.EMERGENCY)
+        ),
+        fulfilled=Count(
+            "id", filter=Q(status=BloodRequest.RequestStatus.FULFILLED)
+        ),
+    )
+
+    return render(
+        request,
+        "admin_dashboard/requests.html",
+        {
+            "blood_requests": page_obj.object_list,
+            "page_obj": page_obj,
+            **filters,
+            "blood_group_choices": BloodRequest.BloodGroup.choices,
+            "component_choices": BloodRequest.Component.choices,
+            "priority_choices": BloodRequest.Priority.choices,
+            "status_choices": BloodRequest.RequestStatus.choices,
+            "page_size": page_size,
+            "page_size_choices": _PAGE_SIZE_CHOICES,
+            "filtered_count": filtered_count,
+            "range_start": page_obj.start_index(),
+            "range_end": page_obj.end_index(),
+            "pagination_query": _request_filter_query(filters, page_size),
+            "export_query": _request_filter_query(filters, page_size),
+            "total_requests": counts["total"],
+            "pending_requests": counts["pending"],
+            "open_requests": counts["open"],
+            "emergency_requests": counts["emergency"],
+            "fulfilled_requests": counts["fulfilled"],
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to add blood requests.")
+def request_add(request):
+    if request.method == "POST":
+        form = BloodRequestForm(request.POST)
+        if form.is_valid():
+            blood_request = form.save()
+            messages.success(
+                request,
+                f"Blood request {blood_request.request_number} has been created.",
+            )
+            return redirect("request_detail", request_id=blood_request.id)
+    else:
+        form = BloodRequestForm(initial={"requested_by": request.user.id})
+
+    return render(
+        request,
+        "admin_dashboard/request_form.html",
+        {
+            "form": form,
+            "is_edit": False,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to view blood request details.")
+def request_detail(request, request_id):
+    blood_request = get_object_or_404(
+        BloodRequest.objects.select_related(
+            "requested_by",
+            "patient",
+            "patient__user",
+            "requesting_hospital",
+        ),
+        id=request_id,
+    )
+
+    matching_available_units = (
+        BloodInventory.objects.available()
+        .filter(
+            blood_group=blood_request.blood_group,
+            component=blood_request.component,
+        )
+        .aggregate(total=Sum("units_available"))["total"]
+        or 0
+    )
+
+    return render(
+        request,
+        "admin_dashboard/request_details.html",
+        {
+            "blood_request": blood_request,
+            "status_choices": BloodRequest.RequestStatus.choices,
+            "matching_available_units": matching_available_units,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to edit blood requests.")
+def request_edit(request, request_id):
+    blood_request = get_object_or_404(BloodRequest, id=request_id)
+
+    if request.method == "POST":
+        form = BloodRequestForm(request.POST, instance=blood_request)
+        if form.is_valid():
+            blood_request = form.save()
+            messages.success(
+                request,
+                f"Blood request {blood_request.request_number} has been updated.",
+            )
+            return redirect("request_detail", request_id=blood_request.id)
+    else:
+        form = BloodRequestForm(instance=blood_request)
+
+    return render(
+        request,
+        "admin_dashboard/request_form.html",
+        {
+            "form": form,
+            "blood_request": blood_request,
+            "is_edit": True,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to delete blood requests.")
+@require_POST
+def request_delete(request, request_id):
+    blood_request = get_object_or_404(BloodRequest, id=request_id)
+    request_number = blood_request.request_number
+    blood_request.delete()
+    messages.success(
+        request,
+        f"Blood request {request_number} has been deleted.",
+    )
+    return redirect("request_management")
+
+
+@staff_admin_required("You are not authorized to update blood request status.")
+@require_POST
+def update_request_status(request, request_id):
+    blood_request = get_object_or_404(
+        BloodRequest.objects.select_related("requested_by"),
+        id=request_id,
+    )
+    requested_status = request.POST.get("status", "").strip()
+    if requested_status not in BloodRequest.RequestStatus.values:
+        messages.error(request, "Invalid blood request status.")
+        return redirect("request_detail", request_id=blood_request.id)
+
+    admin_notes = request.POST.get("admin_notes")
+    update_fields = []
+    if admin_notes is not None:
+        cleaned_notes = admin_notes.strip()
+        if cleaned_notes != blood_request.admin_notes:
+            blood_request.admin_notes = cleaned_notes
+            update_fields.append("admin_notes")
+
+    status_changed = blood_request.status != requested_status
+    if status_changed:
+        blood_request.status = requested_status
+        update_fields.append("status")
+
+    if not update_fields:
+        messages.info(request, "No changes were made to this blood request.")
+        return redirect("request_detail", request_id=blood_request.id)
+
+    update_fields.append("updated_at")
+    blood_request.save(update_fields=update_fields)
+
+    if status_changed:
+        Notification.objects.create(
+            recipient=blood_request.requested_by,
+            notification_type=Notification.NotificationType.REQUEST_UPDATE,
+            title=f"Blood Request {blood_request.request_number} Updated",
+            message=(
+                f"Your blood request ({blood_request.get_blood_group_display()} "
+                f"{blood_request.get_component_display()}) status is now "
+                f"{blood_request.get_status_display()}."
+            ),
+            related_request=blood_request,
+        )
+
+    messages.success(
+        request,
+        f"Request {blood_request.request_number} updated to "
+        f"{blood_request.get_status_display()}.",
+    )
+    return redirect("request_detail", request_id=blood_request.id)
+
+
+@staff_admin_required("You are not authorized to export blood requests.")
+def request_export(request):
+    blood_requests, _ = _get_filtered_requests(request)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        'attachment; filename="lifelink-blood-requests.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow([
+        "Request Number",
+        "Requested By",
+        "Patient",
+        "Requesting Hospital",
+        "Blood Group",
+        "Component",
+        "Units Required",
+        "Priority",
+        "Status",
+        "Required By",
+        "Reason",
+        "Created At",
+    ])
+
+    for req in blood_requests.iterator(chunk_size=1000):
+        writer.writerow([
+            _spreadsheet_safe(req.request_number),
+            _spreadsheet_safe(req.requested_by.username),
+            _spreadsheet_safe(req.patient.user.username if req.patient else ""),
+            _spreadsheet_safe(
+                req.requesting_hospital.hospital_name
+                if req.requesting_hospital
+                else ""
+            ),
+            req.get_blood_group_display(),
+            req.get_component_display(),
+            req.units_required,
+            req.get_priority_display(),
+            req.get_status_display(),
+            timezone.localtime(req.required_by).isoformat(),
+            _spreadsheet_safe(req.reason),
+            timezone.localtime(req.created_at).isoformat(),
+        ])
+
+    return response
+
+
+# =========================================
+# NOTIFICATIONS MANAGEMENT
+# =========================================
+
+
+def _get_filtered_notifications(request):
+    search_query = request.GET.get("q", "").strip()
+    selected_type = request.GET.get("notification_type", "").strip()
+    selected_read = request.GET.get("read_status", "").strip()
+    selected_sort = request.GET.get("sort", "newest").strip()
+
+    if selected_type not in {
+        value for value, _ in Notification.NotificationType.choices
+    }:
+        selected_type = ""
+
+    if selected_read not in {"read", "unread"}:
+        selected_read = ""
+
+    if selected_sort not in {"newest", "oldest"}:
+        selected_sort = "newest"
+
+    notifications_qs = Notification.objects.select_related(
+        "recipient",
+        "related_request",
+    )
+
+    if search_query:
+        notifications_qs = notifications_qs.filter(
+            Q(title__icontains=search_query)
+            | Q(message__icontains=search_query)
+            | Q(recipient__username__icontains=search_query)
+            | Q(recipient__email__icontains=search_query)
+            | Q(related_request__request_number__icontains=search_query)
+        )
+
+    if selected_type:
+        notifications_qs = notifications_qs.filter(
+            notification_type=selected_type
+        )
+
+    if selected_read == "read":
+        notifications_qs = notifications_qs.filter(is_read=True)
+    elif selected_read == "unread":
+        notifications_qs = notifications_qs.filter(is_read=False)
+
+    if selected_sort == "oldest":
+        notifications_qs = notifications_qs.order_by("created_at", "id")
+    else:
+        notifications_qs = notifications_qs.order_by("-created_at", "-id")
+
+    return notifications_qs, {
+        "search_query": search_query,
+        "selected_type": selected_type,
+        "selected_read": selected_read,
+        "selected_sort": selected_sort,
+    }
+
+
+def _notification_filter_query(filters, page_size):
+    params = QueryDict("", mutable=True)
+    if filters["search_query"]:
+        params["q"] = filters["search_query"]
+    if filters["selected_type"]:
+        params["notification_type"] = filters["selected_type"]
+    if filters["selected_read"]:
+        params["read_status"] = filters["selected_read"]
+    params["sort"] = filters["selected_sort"]
+    params["per_page"] = str(page_size)
+    return params.urlencode()
+
+
+@staff_admin_required("You are not authorized to access notifications.")
+def notification_management(request):
+    notifications_qs, filters = _get_filtered_notifications(request)
+    page_size = _get_page_size(request)
+
+    filtered_count = notifications_qs.count()
+    page_obj = Paginator(notifications_qs, page_size).get_page(
+        request.GET.get("page")
+    )
+
+    counts = Notification.objects.aggregate(
+        total=Count("id"),
+        unread=Count("id", filter=Q(is_read=False)),
+        read=Count("id", filter=Q(is_read=True)),
+        alerts=Count(
+            "id",
+            filter=Q(
+                notification_type__in=[
+                    Notification.NotificationType.EMERGENCY,
+                    Notification.NotificationType.DONOR_ALERT,
+                ]
+            ),
+        ),
+    )
+
+    return render(
+        request,
+        "admin_dashboard/notifications.html",
+        {
+            "notifications_list": page_obj.object_list,
+            "page_obj": page_obj,
+            **filters,
+            "type_choices": Notification.NotificationType.choices,
+            "page_size": page_size,
+            "page_size_choices": _PAGE_SIZE_CHOICES,
+            "filtered_count": filtered_count,
+            "range_start": page_obj.start_index(),
+            "range_end": page_obj.end_index(),
+            "pagination_query": _notification_filter_query(filters, page_size),
+            "total_notifications": counts["total"],
+            "unread_notifications": counts["unread"],
+            "read_notifications": counts["read"],
+            "alert_notifications": counts["alerts"],
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to create notifications.")
+def notification_add(request):
+    if request.method == "POST":
+        form = NotificationForm(request.POST)
+        if form.is_valid():
+            notification = form.save()
+            messages.success(
+                request,
+                f"Notification \"{notification.title}\" has been sent to {notification.recipient.username}.",
+            )
+            return redirect(
+                "notification_detail", notification_id=notification.id
+            )
+    else:
+        form = NotificationForm()
+
+    return render(
+        request,
+        "admin_dashboard/notification_form.html",
+        {
+            "form": form,
+            "is_edit": False,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to view notification details.")
+def notification_detail(request, notification_id):
+    notification = get_object_or_404(
+        Notification.objects.select_related("recipient", "related_request"),
+        id=notification_id,
+    )
+    return render(
+        request,
+        "admin_dashboard/notification_details.html",
+        {"notification": notification},
+    )
+
+
+@staff_admin_required("You are not authorized to edit notifications.")
+def notification_edit(request, notification_id):
+    notification = get_object_or_404(Notification, id=notification_id)
+    if request.method == "POST":
+        form = NotificationForm(request.POST, instance=notification)
+        if form.is_valid():
+            notification = form.save()
+            messages.success(
+                request,
+                f"Notification \"{notification.title}\" has been updated.",
+            )
+            return redirect(
+                "notification_detail", notification_id=notification.id
+            )
+    else:
+        form = NotificationForm(instance=notification)
+
+    return render(
+        request,
+        "admin_dashboard/notification_form.html",
+        {
+            "form": form,
+            "notification": notification,
+            "is_edit": True,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to update notifications.")
+@require_POST
+def notification_toggle_read(request, notification_id):
+    notification = get_object_or_404(Notification, id=notification_id)
+    notification.is_read = not notification.is_read
+    notification.save(update_fields=["is_read"])
+    status_label = "read" if notification.is_read else "unread"
+    messages.success(
+        request,
+        f"Notification marked as {status_label}.",
+    )
+    return redirect("notification_detail", notification_id=notification.id)
+
+
+@staff_admin_required("You are not authorized to update notifications.")
+@require_POST
+def notification_mark_all_read(request):
+    updated = Notification.objects.filter(is_read=False).update(is_read=True)
+    if updated:
+        messages.success(
+            request,
+            f"Marked {updated} notification(s) as read.",
+        )
+    else:
+        messages.info(request, "All notifications are already marked as read.")
+    return redirect("notification_management")
+
+
+@staff_admin_required("You are not authorized to delete notifications.")
+@require_POST
+def notification_delete(request, notification_id):
+    notification = get_object_or_404(Notification, id=notification_id)
+    title = notification.title
+    notification.delete()
+    messages.success(request, f"Notification \"{title}\" has been deleted.")
+    return redirect("notification_management")
+
+
+# =========================================
+# REPORTS AND ANALYTICS
+# =========================================
+
+
+@staff_admin_required("You are not authorized to access reports and analytics.")
+def reports_analytics(request):
+    today = timezone.localdate()
+    soon_cutoff = today + timedelta(days=7)
+
+    available_qs = BloodInventory.objects.available()
+    total_inventory_units = (
+        BloodInventory.objects.aggregate(total=Sum("units_available"))["total"]
+        or 0
+    )
+    available_units = (
+        available_qs.aggregate(total=Sum("units_available"))["total"] or 0
+    )
+    expiring_soon_batches = (
+        BloodInventory.objects.select_related("hospital")
+        .filter(
+            hospital__verification_status=(
+                HospitalProfile.VerificationStatus.VERIFIED
+            ),
+            inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+            expiry_date__gt=today,
+            expiry_date__lte=soon_cutoff,
+            units_available__gt=0,
+        )
+        .order_by("expiry_date", "id")[:10]
+    )
+
+    avail_group_map = {
+        row["blood_group"]: row["units"] or 0
+        for row in available_qs.values("blood_group").annotate(
+            units=Sum("units_available")
+        )
+    }
+    total_group_map = {
+        row["blood_group"]: row["units"] or 0
+        for row in BloodInventory.objects.values("blood_group").annotate(
+            units=Sum("units_available")
+        )
+    }
+    max_group_units = max(total_group_map.values(), default=0)
+    inventory_by_group = [
+        {
+            "value": value,
+            "label": label,
+            "available_units": avail_group_map.get(value, 0),
+            "total_units": total_group_map.get(value, 0),
+            "bar_width": round(
+                avail_group_map.get(value, 0) * 100 / max_group_units
+            )
+            if max_group_units
+            else 0,
+        }
+        for value, label in BloodInventory.BloodGroup.choices
+    ]
+
+    comp_map = {
+        row["component"]: (row["units"] or 0, row["batches"] or 0)
+        for row in available_qs.values("component").annotate(
+            units=Sum("units_available"),
+            batches=Count("id"),
+        )
+    }
+    inventory_by_component = [
+        {
+            "value": value,
+            "label": label,
+            "units": comp_map.get(value, (0, 0))[0],
+            "batches": comp_map.get(value, (0, 0))[1],
+            "percentage": round(
+                comp_map.get(value, (0, 0))[0] * 100 / available_units
+            )
+            if available_units
+            else 0,
+        }
+        for value, label in BloodInventory.Component.choices
+    ]
+
+    total_requests = BloodRequest.objects.count()
+    fulfilled_requests = BloodRequest.objects.filter(
+        status=BloodRequest.RequestStatus.FULFILLED
+    ).count()
+    fulfillment_rate = (
+        round(fulfilled_requests * 100 / total_requests)
+        if total_requests
+        else 0
+    )
+
+    status_map = {
+        row["status"]: row["total"]
+        for row in BloodRequest.objects.values("status").annotate(
+            total=Count("id")
+        )
+    }
+    requests_by_status = [
+        {
+            "value": value,
+            "label": label,
+            "count": status_map.get(value, 0),
+            "percentage": round(
+                status_map.get(value, 0) * 100 / total_requests
+            )
+            if total_requests
+            else 0,
+        }
+        for value, label in BloodRequest.RequestStatus.choices
+    ]
+
+    priority_map = {
+        row["priority"]: row["total"]
+        for row in BloodRequest.objects.values("priority").annotate(
+            total=Count("id")
+        )
+    }
+    requests_by_priority = [
+        {
+            "value": value,
+            "label": label,
+            "count": priority_map.get(value, 0),
+            "percentage": round(
+                priority_map.get(value, 0) * 100 / total_requests
+            )
+            if total_requests
+            else 0,
+        }
+        for value, label in BloodRequest.Priority.choices
+    ]
+
+    total_donors = DonorProfile.objects.count()
+    available_donors = DonorProfile.objects.filter(is_available=True).count()
+    verified_hospitals = HospitalProfile.objects.filter(
+        verification_status=HospitalProfile.VerificationStatus.VERIFIED
+    ).count()
+
+    top_hospitals = (
+        HospitalProfile.objects.filter(
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED
+        )
+        .annotate(
+            available_stock=Sum(
+                "blood_inventory__units_available",
+                filter=Q(
+                    blood_inventory__inventory_status=(
+                        BloodInventory.InventoryStatus.AVAILABLE
+                    ),
+                    blood_inventory__testing_status=(
+                        BloodInventory.TestingStatus.CLEARED
+                    ),
+                    blood_inventory__expiry_date__gt=today,
+                    blood_inventory__units_available__gt=0,
+                ),
+            ),
+            batch_count=Count("blood_inventory", distinct=True),
+        )
+        .order_by("-available_stock", "hospital_name")[:6]
+    )
+
+    return render(
+        request,
+        "admin_dashboard/reports.html",
+        {
+            "total_inventory_units": total_inventory_units,
+            "available_units": available_units,
+            "total_requests": total_requests,
+            "fulfilled_requests": fulfilled_requests,
+            "fulfillment_rate": fulfillment_rate,
+            "total_donors": total_donors,
+            "available_donors": available_donors,
+            "verified_hospitals": verified_hospitals,
+            "expiring_soon_batches": expiring_soon_batches,
+            "inventory_by_group": inventory_by_group,
+            "inventory_by_component": inventory_by_component,
+            "requests_by_status": requests_by_status,
+            "requests_by_priority": requests_by_priority,
+            "top_hospitals": top_hospitals,
+        },
+    )
+
+
+# =========================================
+# ADMIN SETTINGS
+# =========================================
+
+
+@staff_admin_required("You are not authorized to access admin settings.")
+def admin_settings(request):
+    profile_form = AdminAccountSettingsForm(instance=request.user)
+    password_form = PasswordChangeForm(request.user)
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "update_profile":
+            profile_form = AdminAccountSettingsForm(
+                request.POST, instance=request.user
+            )
+            if profile_form.is_valid():
+                profile_form.save()
+                messages.success(
+                    request,
+                    "Your administrator profile settings have been updated.",
+                )
+                return redirect("admin_settings")
+        elif action == "change_password":
+            password_form = PasswordChangeForm(request.user, request.POST)
+            if password_form.is_valid():
+                updated_user = password_form.save()
+                update_session_auth_hash(request, updated_user)
+                messages.success(
+                    request,
+                    "Your password has been updated successfully.",
+                )
+                return redirect("admin_settings")
+
+    db_engine = settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1]
+    system_info = {
+        "database_backend": "MySQL / MariaDB" if db_engine == "mysql" else db_engine.upper(),
+        "timezone": settings.TIME_ZONE,
+        "debug_mode": settings.DEBUG,
+        "ai_configured": bool(os.getenv("GEMINI_API_KEY")),
+        "email_backend": settings.EMAIL_BACKEND.rsplit(".", 1)[-1],
+    }
+
+    return render(
+        request,
+        "admin_dashboard/settings.html",
+        {
+            "profile_form": profile_form,
+            "password_form": password_form,
+            "system_info": system_info,
+        },
     )

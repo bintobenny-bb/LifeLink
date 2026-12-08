@@ -3,6 +3,7 @@ from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.db import transaction
 
+from accounts.models import User
 from .forms import HospitalRegistrationForm, HospitalProfileForm
 from .models import HospitalProfile
 
@@ -52,7 +53,7 @@ def hospital_register(request):
 @login_required
 def hospital_dashboard(request):
 
-    if request.user.role != "HOSPITAL":
+    if request.user.role != User.Role.HOSPITAL:
         messages.error(
             request,
             "You are not authorized to access this page."

@@ -614,16 +614,18 @@ a {
 .bot-message,
 .user-message {
     max-width: 85%;
-    padding: 12px 15px;
-    margin-bottom: 12px;
+    width: fit-content;
+    padding: 10px 14px;
+    margin-top: 8px;
+    margin-bottom: 4px;
     border-radius: 14px;
     font-size: 13px;
     line-height: 1.6;
-    white-space: pre-wrap;
     overflow-wrap: break-word;
 }
 
 .bot-message {
+    align-self: flex-start;
     background: white;
     color: var(--dark);
     border: 1px solid #f0e5e5;
@@ -631,9 +633,10 @@ a {
 }
 
 .user-message {
+    align-self: flex-end;
     background: var(--primary);
     color: white;
-    margin-left: auto;
+    white-space: pre-wrap;
     border-bottom-right-radius: 4px;
 }
 
@@ -756,57 +759,6 @@ a {
         transform: translateY(-5px);
         opacity: 1;
     }
-}
-
-/* Chat message layout */
-.bot-message,
-.user-message {
-    max-width: 85%;
-    width: fit-content;
-    padding: 10px 12px;
-    margin-top: 8px;
-    margin-bottom: 4px;
-    border-radius: 12px;
-    font-size: 13px;
-    line-height: 1.6;
-    word-wrap: break-word;
-}
-
-/* AI messages stay on the left */
-.bot-message {
-    align-self: flex-start;
-}
-
-/* User messages stay on the right */
-.user-message {
-    align-self: flex-end;
-}
-
-/* AI Markdown formatting */
-.bot-message p {
-    margin: 4px 0;
-}
-
-.bot-message ul,
-.bot-message ol {
-    padding-left: 18px;
-    margin: 6px 0;
-}
-
-.bot-message li {
-    margin-bottom: 5px;
-}
-
-.bot-message h1,
-.bot-message h2,
-.bot-message h3,
-.bot-message h4 {
-    margin: 8px 0 5px;
-    font-size: 14px;
-}
-
-.bot-message strong {
-    font-weight: 700;
 }
 
 /* AI Markdown formatting */

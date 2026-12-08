@@ -1,0 +1,265 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Reports &amp; Analytics</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="reports" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Reports &amp; Analytics</h1>
+                    <p>Real-time blood bank stock analytics, fulfillment performance, and operational exports.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <section class="module-header-bar">
+                <div></div>
+                <div class="module-header-actions">
+                    <a href="{% url 'donor_export' %}" class="module-secondary-btn">
+                        <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export Donors CSV
+                    </a>
+                    <a href="{% url 'inventory_export' %}" class="module-secondary-btn">
+                        <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export Inventory CSV
+                    </a>
+                    <a href="{% url 'request_export' %}" class="module-primary-btn">
+                        <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export Requests CSV
+                    </a>
+                </div>
+            </section>
+
+            <section class="module-stats-grid four-cols" aria-label="Analytics summary">
+                <div class="stat-card">
+                    <div class="stat-icon teal"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Available / Total Units</p>
+                        <h2>{{ available_units }} / {{ total_inventory_units }}</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon green"><i class="fa-solid fa-check-double"></i></div>
+                    <div>
+                        <p>Request Fulfillment Rate</p>
+                        <h2>{{ fulfillment_rate }}%</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon blue"><i class="fa-solid fa-hand-holding-medical"></i></div>
+                    <div>
+                        <p>Available / Total Donors</p>
+                        <h2>{{ available_donors }} / {{ total_donors }}</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon purple"><i class="fa-solid fa-hospital"></i></div>
+                    <div>
+                        <p>Verified Hospitals</p>
+                        <h2>{{ verified_hospitals }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="dashboard-split-grid">
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Available vs Total Stock by Blood Group</h2>
+                            <p>Verified cleared stock across all blood groups</p>
+                        </div>
+                        <a href="{% url 'inventory_management' %}" class="analytics-card-link">Inventory →</a>
+                    </div>
+
+                    <div class="bar-chart-list">
+                        {% for group in inventory_by_group %}
+                        <div class="bar-chart-row">
+                            <span class="bar-chart-label">{{ group.value }} ({{ group.label }})</span>
+                            <div class="bar-chart-track">
+                                <span class="bar-chart-fill" style="width: {{ group.bar_width }}%"></span>
+                            </div>
+                            <span class="bar-chart-value">{{ group.available_units }} / {{ group.total_units }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Available Stock by Component</h2>
+                            <p>Share of cleared available blood components</p>
+                        </div>
+                    </div>
+
+                    <div class="bar-chart-list">
+                        {% for comp in inventory_by_component %}
+                        <div class="bar-chart-row">
+                            <span class="bar-chart-label">{{ comp.label }}</span>
+                            <div class="bar-chart-track">
+                                <span class="bar-chart-fill green" style="width: {{ comp.percentage }}%"></span>
+                            </div>
+                            <span class="bar-chart-value">{{ comp.units }} ({{ comp.percentage }}%)</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+            </section>
+
+            <section class="dashboard-split-grid">
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Requests by Status</h2>
+                            <p>Total blood requests tracked: {{ total_requests }}</p>
+                        </div>
+                        <a href="{% url 'request_management' %}" class="analytics-card-link">Requests →</a>
+                    </div>
+
+                    <div class="bar-chart-list">
+                        {% for item in requests_by_status %}
+                        <div class="bar-chart-row">
+                            <span class="bar-chart-label">{{ item.label }}</span>
+                            <div class="bar-chart-track">
+                                <span class="bar-chart-fill navy" style="width: {{ item.percentage }}%"></span>
+                            </div>
+                            <span class="bar-chart-value">{{ item.count }} ({{ item.percentage }}%)</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Requests by Urgency</h2>
+                            <p>Normal, urgent, and emergency demand breakdown</p>
+                        </div>
+                    </div>
+
+                    <div class="bar-chart-list">
+                        {% for item in requests_by_priority %}
+                        <div class="bar-chart-row">
+                            <span class="bar-chart-label">{{ item.label }}</span>
+                            <div class="bar-chart-track">
+                                <span class="bar-chart-fill
+                                    {% if item.value == 'EMERGENCY' %}{% elif item.value == 'URGENT' %}orange{% else %}navy{% endif %}"
+                                    style="width: {{ item.percentage }}%"></span>
+                            </div>
+                            <span class="bar-chart-value">{{ item.count }} ({{ item.percentage }}%)</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+            </section>
+
+            <section class="dashboard-split-grid">
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Top Verified Hospitals by Available Stock</h2>
+                            <p>Hospitals contributing cleared inventory</p>
+                        </div>
+                        <a href="{% url 'hospital_management' %}" class="analytics-card-link">Hospitals →</a>
+                    </div>
+
+                    <div class="hospital-table-wrapper">
+                        <table class="hospital-table">
+                            <thead>
+                                <tr>
+                                    <th>Hospital</th>
+                                    <th>City</th>
+                                    <th>Batches</th>
+                                    <th>Available Units</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for hospital in top_hospitals %}
+                                <tr class="clickable-row" data-href="{% url 'hospital_details' hospital.id %}"
+                                    tabindex="0" role="link">
+                                    <td><strong>{{ hospital.hospital_name }}</strong></td>
+                                    <td>{{ hospital.city }}, {{ hospital.district }}</td>
+                                    <td>{{ hospital.batch_count }}</td>
+                                    <td><strong>{{ hospital.available_stock|default:0 }}</strong></td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="empty-table">No verified hospitals found.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Expiring Soon (Next 7 Days)</h2>
+                            <p>Available batches approaching expiry</p>
+                        </div>
+                        <a href="{% url 'inventory_management' %}?sort=expiry_asc" class="analytics-card-link">Check Expiry →</a>
+                    </div>
+
+                    <div class="hospital-table-wrapper">
+                        <table class="hospital-table">
+                            <thead>
+                                <tr>
+                                    <th>Batch</th>
+                                    <th>Blood Group</th>
+                                    <th>Hospital</th>
+                                    <th>Units</th>
+                                    <th>Expires On</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for batch in expiring_soon_batches %}
+                                <tr class="clickable-row" data-href="{% url 'inventory_detail' batch.id %}"
+                                    tabindex="0" role="link">
+                                    <td><span class="mono-code">{{ batch.batch_number }}</span></td>
+                                    <td><span class="pill-badge red">{{ batch.blood_group }}</span></td>
+                                    <td>{{ batch.hospital.hospital_name }}</td>
+                                    <td>{{ batch.units_available }}</td>
+                                    <td><span class="pill-badge orange">{{ batch.expiry_date|date:"d M Y" }}</span></td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="5" class="empty-table">No available batches expiring within 7 days.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            </section>
+        </main>
+    </div>
+
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

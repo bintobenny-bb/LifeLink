@@ -1,0 +1,164 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | {% if is_edit %}Edit Blood Request{% else %}Add Blood Request{% endif %}</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="requests" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>{% if is_edit %}Edit Blood Request{% else %}Add Blood Request{% endif %}</h1>
+                    <p>{% if is_edit %}Update details for request {{ blood_request.request_number }}.{% else %}Create a new patient or hospital blood request.{% endif %}</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <a href="{% if is_edit %}{% url 'request_detail' blood_request.id %}{% else %}{% url 'request_management' %}{% endif %}"
+                class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                {% if is_edit %}Back to Request Details{% else %}Back to Blood Requests{% endif %}
+            </a>
+
+            <section class="module-form-card">
+                <div class="module-form-header">
+                    <h2>{% if is_edit %}Request {{ blood_request.request_number }}{% else %}Blood Request Details{% endif %}</h2>
+                    <p>Specify either a patient profile, a requesting hospital, or both, along with the blood requirement.</p>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="form-nonfield-errors" role="alert">
+                    {{ form.non_field_errors }}
+                </div>
+                {% endif %}
+
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    <div class="module-form-grid">
+                        <div class="module-form-field">
+                            <label for="{{ form.requested_by.id_for_label }}">Requested By</label>
+                            {{ form.requested_by }}
+                            {% if form.requested_by.errors %}
+                            <ul class="field-errors">{% for e in form.requested_by.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.status.id_for_label }}">Request Status</label>
+                            {{ form.status }}
+                            {% if form.status.errors %}
+                            <ul class="field-errors">{% for e in form.status.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.patient.id_for_label }}">Patient Profile</label>
+                            {{ form.patient }}
+                            {% if form.patient.errors %}
+                            <ul class="field-errors">{% for e in form.patient.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.requesting_hospital.id_for_label }}">Requesting Hospital</label>
+                            {{ form.requesting_hospital }}
+                            {% if form.requesting_hospital.errors %}
+                            <ul class="field-errors">{% for e in form.requesting_hospital.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.blood_group.id_for_label }}">Blood Group</label>
+                            {{ form.blood_group }}
+                            {% if form.blood_group.errors %}
+                            <ul class="field-errors">{% for e in form.blood_group.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.component.id_for_label }}">Blood Component</label>
+                            {{ form.component }}
+                            {% if form.component.errors %}
+                            <ul class="field-errors">{% for e in form.component.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.units_required.id_for_label }}">Units Required</label>
+                            {{ form.units_required }}
+                            {% if form.units_required.errors %}
+                            <ul class="field-errors">{% for e in form.units_required.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.priority.id_for_label }}">Priority</label>
+                            {{ form.priority }}
+                            {% if form.priority.errors %}
+                            <ul class="field-errors">{% for e in form.priority.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field full">
+                            <label for="{{ form.required_by.id_for_label }}">Required By</label>
+                            {{ form.required_by }}
+                            {% if form.required_by.errors %}
+                            <ul class="field-errors">{% for e in form.required_by.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field full">
+                            <label for="{{ form.reason.id_for_label }}">Medical Reason</label>
+                            {{ form.reason }}
+                            {% if form.reason.errors %}
+                            <ul class="field-errors">{% for e in form.reason.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field full">
+                            <label for="{{ form.admin_notes.id_for_label }}">Administrative Notes</label>
+                            {{ form.admin_notes }}
+                            {% if form.admin_notes.errors %}
+                            <ul class="field-errors">{% for e in form.admin_notes.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="module-form-actions">
+                        <a href="{% if is_edit %}{% url 'request_detail' blood_request.id %}{% else %}{% url 'request_management' %}{% endif %}"
+                            class="module-secondary-btn">Cancel</a>
+                        <button type="submit" class="module-primary-btn">
+                            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                            {% if is_edit %}Save Changes{% else %}Create Blood Request{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

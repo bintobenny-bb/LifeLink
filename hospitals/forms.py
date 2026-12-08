@@ -31,12 +31,14 @@ class HospitalProfileForm(forms.ModelForm):
     latitude = forms.DecimalField(
         min_value=-90,
         max_value=90,
+        required=False,
         widget=forms.HiddenInput()
     )
 
     longitude = forms.DecimalField(
         min_value=-180,
         max_value=180,
+        required=False,
         widget=forms.HiddenInput()
     )
 
@@ -74,7 +76,7 @@ class HospitalProfileForm(forms.ModelForm):
         latitude = cleaned_data.get("latitude")
         longitude = cleaned_data.get("longitude")
 
-        if latitude is None or longitude is None:
+        if (latitude is None) != (longitude is None):
             raise forms.ValidationError(
                 "Please select your hospital location on the map."
             )

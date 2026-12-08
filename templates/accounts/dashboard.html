@@ -21,9 +21,15 @@
                 Become a blood donor, manage your donor profile
                 and help someone in need.
             </p>
+            {% if has_donor_profile %}
+            <a href="{% url 'donor_dashboard' %}" class="dashboard-btn">
+                Open Donor Dashboard →
+            </a>
+            {% else %}
             <a href="{% url 'register_donor' %}" class="dashboard-btn">
                 Continue as Donor →
             </a>
+            {% endif %}
         </div>
 
         <div class="dashboard-card">
@@ -33,9 +39,15 @@
                 Create your patient profile and request blood
                 when you or someone needs it.
             </p>
+            {% if has_patient_profile %}
+            <a href="{% url 'patient_dashboard' %}" class="dashboard-btn">
+                Open Patient Dashboard →
+            </a>
+            {% else %}
             <a href="{% url 'register_patient' %}" class="dashboard-btn">
                 Request Blood →
             </a>
+            {% endif %}
         </div>
 
     </div>

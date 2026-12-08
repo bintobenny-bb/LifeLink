@@ -1,22 +1,48 @@
-from django.contrib import admin
-from .models import BloodRequest
+from django.contrib import admin, messages
+from django.utils import timezone
+
+from accounts.models import User
+from .forms import BloodRequestAdminForm
+from .models import BloodRequest, OPEN_REQUEST_STATUSES
+
+
+class RequestScopeFilter(admin.SimpleListFilter):
+    title = "request scope"
+    parameter_name = "request_scope"
+
+    def lookups(self, request, model_admin):
+        if not model_admin.has_view_permission(request):
+            return ()
+        return (("open", "Open requests"),)
+
+    def queryset(self, request, queryset):
+        if self.value() == "open" and request.user.is_staff:
+            return queryset.filter(status__in=OPEN_REQUEST_STATUSES)
+        return queryset
 
 
 @admin.register(BloodRequest)
 class BloodRequestAdmin(admin.ModelAdmin):
+    form = BloodRequestAdminForm
+
+    def has_view_permission(self, request, obj=None):
+        return (
+            request.user.is_staff
+            and request.user.role == User.Role.ADMIN
+        ) or super().has_view_permission(request, obj)
 
     list_display = (
         'request_number',
-        'requested_by',
         'patient',
-        'requesting_hospital',
         'blood_group',
         'component',
         'units_required',
         'priority',
+        'requesting_hospital',
+        'requested_by',
         'required_by',
-        'status',
         'created_at',
+        'status',
     )
 
     list_filter = (
@@ -24,6 +50,7 @@ class BloodRequestAdmin(admin.ModelAdmin):
         'component',
         'priority',
         'status',
+        RequestScopeFilter,
         'created_at',
     )
 
@@ -32,7 +59,10 @@ class BloodRequestAdmin(admin.ModelAdmin):
         'requested_by__username',
         'requested_by__email',
         'patient__user__username',
+        'patient__user__first_name',
+        'patient__user__last_name',
         'requesting_hospital__hospital_name',
+        'reason',
     )
 
     readonly_fields = (
@@ -41,6 +71,108 @@ class BloodRequestAdmin(admin.ModelAdmin):
         'updated_at',
     )
 
-    date_hierarchy = 'created_at'
+    fieldsets = (
+        ('Request Information', {
+            'fields': (
+                'request_number',
+                'requested_by',
+                'priority',
+                'required_by',
+                'status',
+            )
+        }),
+        ('Patient & Hospital', {
+            'fields': (
+                'patient',
+                'requesting_hospital',
+            )
+        }),
+        ('Blood Requirement', {
+            'fields': (
+                'blood_group',
+                'component',
+                'units_required',
+                'reason',
+            )
+        }),
+        ('Administrative Review', {
+            'fields': (
+                'admin_notes',
+            )
+        }),
+        ('Timestamps', {
+            'fields': (
+                'created_at',
+                'updated_at',
+            )
+        }),
+    )
 
+    list_select_related = (
+        'requested_by',
+        'patient',
+        'patient__user',
+        'requesting_hospital',
+    )
+
+    date_hierarchy = 'created_at'
+    list_per_page = 25
     ordering = ('-created_at',)
+
+    actions = [
+        'mark_under_review',
+        'approve_requests',
+        'mark_fulfilled',
+        'reject_requests',
+    ]
+
+    def _bulk_update_status(self, request, queryset, new_status, label, level):
+        updated = queryset.update(
+            status=new_status,
+            updated_at=timezone.now(),
+        )
+        self.message_user(
+            request,
+            f"{updated} blood request(s) marked as {label}.",
+            level,
+        )
+
+    @admin.action(description="Mark selected requests as Under Review")
+    def mark_under_review(self, request, queryset):
+        self._bulk_update_status(
+            request,
+            queryset,
+            BloodRequest.RequestStatus.UNDER_REVIEW,
+            "Under Review",
+            messages.INFO,
+        )
+
+    @admin.action(description="Approve selected blood requests")
+    def approve_requests(self, request, queryset):
+        self._bulk_update_status(
+            request,
+            queryset,
+            BloodRequest.RequestStatus.APPROVED,
+            "Approved",
+            messages.SUCCESS,
+        )
+
+    @admin.action(description="Mark selected requests as Fulfilled")
+    def mark_fulfilled(self, request, queryset):
+        self._bulk_update_status(
+            request,
+            queryset,
+            BloodRequest.RequestStatus.FULFILLED,
+            "Fulfilled",
+            messages.SUCCESS,
+        )
+
+    @admin.action(description="Reject selected blood requests")
+    def reject_requests(self, request, queryset):
+        self._bulk_update_status(
+            request,
+            queryset,
+            BloodRequest.RequestStatus.REJECTED,
+            "Rejected",
+            messages.WARNING,
+        )

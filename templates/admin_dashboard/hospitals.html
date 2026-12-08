@@ -8,122 +8,12 @@
     <title>LifeLink | Hospital Management</title>
 
     <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-
-    <style>
-        .verification-dialog {
-            width: min(92vw, 430px);
-            max-width: 430px;
-            margin: auto;
-            padding: 0;
-            border: 1px solid var(--border);
-            border-radius: 18px;
-            background: #fff;
-            color: var(--text);
-            box-shadow: 0 24px 70px rgba(23, 33, 47, .24);
-        }
-
-        .verification-dialog::backdrop {
-            background: rgba(12, 20, 31, .62);
-            backdrop-filter: blur(4px);
-        }
-
-        .confirmation-content {
-            padding: 30px;
-            text-align: center;
-        }
-
-        .confirmation-icon {
-            width: 62px;
-            height: 62px;
-            margin: 0 auto 17px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 18px;
-            background: #fff0f0;
-            color: var(--primary);
-            font-size: 25px;
-        }
-
-        .confirmation-content h2 {
-            margin: 0 0 9px;
-            color: var(--navy);
-            font-family: 'Outfit', sans-serif;
-            font-size: 21px;
-        }
-
-        .confirmation-content p {
-            margin: 0;
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.7;
-        }
-
-        .confirmation-actions {
-            display: flex;
-            justify-content: center;
-            gap: 10px;
-            margin-top: 25px;
-        }
-
-        .confirmation-button {
-            min-width: 112px;
-            padding: 11px 18px;
-            border: 0;
-            border-radius: 9px;
-            font-family: 'DM Sans', sans-serif;
-            font-size: 12px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: .2s ease;
-        }
-
-        .confirmation-cancel {
-            background: #f1f4f8;
-            color: #475467;
-        }
-
-        .confirmation-cancel:hover {
-            background: #e5eaf0;
-        }
-
-        .confirmation-submit {
-            background: var(--primary);
-            color: #fff;
-        }
-
-        .confirmation-submit:hover {
-            background: var(--primary-dark);
-        }
-
-        .confirmation-submit.approve {
-            background: #16834a;
-        }
-
-        .confirmation-submit.approve:hover {
-            background: #116b3c;
-        }
-
-        @media (max-width: 500px) {
-            .confirmation-content {
-                padding: 25px 20px;
-            }
-
-            .confirmation-actions {
-                flex-direction: column-reverse;
-            }
-
-            .confirmation-button {
-                width: 100%;
-            }
-        }
-    </style>
-
 </head>
 
 <body>
@@ -156,10 +46,20 @@
 
             </header>
 
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <!-- Statistics -->
             <section class="stats-grid">
 
-                <div class="stat-card">
+                <a href="{% url 'hospital_management' %}"
+                    class="stat-card stat-card-link{% if not selected_status %} is-selected{% endif %}"
+                    {% if not selected_status %}aria-current="page"{% endif %}>
                     <div class="stat-icon red">
                         <i class="fa-solid fa-hospital"></i>
                     </div>
@@ -167,9 +67,11 @@
                         <p>Total Hospitals</p>
                         <h2>{{ total_hospitals }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card">
+                <a href="{% url 'hospital_management' %}?status=PENDING"
+                    class="stat-card stat-card-link{% if selected_status == 'PENDING' %} is-selected{% endif %}"
+                    {% if selected_status == 'PENDING' %}aria-current="page"{% endif %}>
                     <div class="stat-icon orange">
                         <i class="fa-solid fa-clock"></i>
                     </div>
@@ -177,9 +79,11 @@
                         <p>Pending Verification</p>
                         <h2>{{ pending_hospitals }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card">
+                <a href="{% url 'hospital_management' %}?status=VERIFIED"
+                    class="stat-card stat-card-link{% if selected_status == 'VERIFIED' %} is-selected{% endif %}"
+                    {% if selected_status == 'VERIFIED' %}aria-current="page"{% endif %}>
                     <div class="stat-icon green">
                         <i class="fa-solid fa-circle-check"></i>
                     </div>
@@ -187,9 +91,11 @@
                         <p>Verified Hospitals</p>
                         <h2>{{ verified_hospitals }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card">
+                <a href="{% url 'hospital_management' %}?status=REJECTED"
+                    class="stat-card stat-card-link{% if selected_status == 'REJECTED' %} is-selected{% endif %}"
+                    {% if selected_status == 'REJECTED' %}aria-current="page"{% endif %}>
                     <div class="stat-icon blue">
                         <i class="fa-solid fa-circle-xmark"></i>
                     </div>
@@ -197,7 +103,7 @@
                         <p>Rejected Hospitals</p>
                         <h2>{{ rejected_hospitals }}</h2>
                     </div>
-                </div>
+                </a>
 
             </section>
 
@@ -213,19 +119,36 @@
 
                 <!-- Search -->
                 <form method="GET" class="hospital-search">
+                    {% if selected_status %}
+                    <input type="hidden" name="status" value="{{ selected_status }}">
+                    {% endif %}
 
                     <div class="search-input">
                         <i class="fa-solid fa-magnifying-glass"></i>
 
                         <input type="text" name="q" value="{{ search_query }}"
-                            placeholder="Search hospital name or registration number...">
+                            placeholder="Search hospital name, registration or location...">
                     </div>
+
+                    <select name="sort" aria-label="Sort hospitals"
+                        style="min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text);font:500 13px 'DM Sans',sans-serif;">
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Newest first</option>
+                        <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>Oldest first</option>
+                        <option value="name_asc" {% if selected_sort == "name_asc" %}selected{% endif %}>Hospital A-Z</option>
+                    </select>
+
+                    <select name="per_page" aria-label="Hospitals per page"
+                        style="min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text);font:500 13px 'DM Sans',sans-serif;">
+                        {% for size in page_size_choices %}
+                        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ size }} per page</option>
+                        {% endfor %}
+                    </select>
 
                     <button type="submit" class="search-button">
                         Search
                     </button>
 
-                    {% if search_query %}
+                    {% if search_query or selected_status %}
                     <a href="{% url 'hospital_management' %}" class="clear-search">
                         Clear
                     </a>
@@ -355,120 +278,39 @@
 
                 </div>
 
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="module-pagination" aria-label="Hospital pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    <div>
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}" rel="prev">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous
+                        </a>
+                        {% else %}
+                        <span class="disabled"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous</span>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}" rel="next">
+                            Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        {% else %}
+                        <span class="disabled">Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+
             </section>
 
         </main>
     </div>
 
-    <!-- Clickable Hospital Rows -->
-    <script>
-        document.querySelectorAll(".hospital-row").forEach(row => {
-
-            row.addEventListener("click", function (event) {
-
-                if (event.target.closest("button, form, a, input")) {
-                    return;
-                }
-
-                window.location.href = this.dataset.href;
-            });
-
-            row.addEventListener("keydown", function (event) {
-
-                if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    window.location.href = this.dataset.href;
-                }
-
-            });
-
-        });
-    </script>
-
+    <!-- Clickable hospital rows are handled by admin-dashboard.js -->
 
     <!-- CUSTOM VERIFICATION CONFIRMATION DIALOG -->
-    <dialog class="verification-dialog" id="verificationConfirmDialog" aria-labelledby="verificationDialogTitle"
-        aria-describedby="verificationDialogMessage">
-        <div class="confirmation-content">
-            <div class="confirmation-icon" id="verificationDialogIcon">
-                <i class="fa-solid fa-shield-halved"></i>
-            </div>
+    {% include "admin_dashboard/_confirm_dialog.html" %}
 
-            <h2 id="verificationDialogTitle">Confirm hospital action</h2>
-            <p id="verificationDialogMessage">
-                Please confirm that you want to change this hospital's verification status.
-            </p>
-
-            <div class="confirmation-actions">
-                <button type="button" class="confirmation-button confirmation-cancel"
-                    id="verificationCancelButton">Cancel</button>
-                <button type="button" class="confirmation-button confirmation-submit"
-                    id="verificationConfirmButton">Confirm</button>
-            </div>
-        </div>
-    </dialog>
-
-    <script>
-        document.addEventListener("DOMContentLoaded", function () {
-            const dialog = document.getElementById("verificationConfirmDialog");
-            const title = document.getElementById("verificationDialogTitle");
-            const message = document.getElementById("verificationDialogMessage");
-            const icon = document.getElementById("verificationDialogIcon");
-            const cancelButton = document.getElementById("verificationCancelButton");
-            const confirmButton = document.getElementById("verificationConfirmButton");
-            let pendingForm = null;
-
-            document.querySelectorAll(".confirm-action").forEach(function (form) {
-                form.addEventListener("submit", function (event) {
-                    event.preventDefault();
-                    pendingForm = form;
-
-                    const isApproval = form.action.includes("/VERIFIED/");
-                    title.textContent = form.dataset.confirmTitle || "Confirm hospital action";
-                    message.textContent = form.dataset.confirmMessage || "Please confirm this action.";
-
-                    if (isApproval) {
-                        icon.innerHTML = '<i class="fa-solid fa-shield-halved"></i>';
-                        confirmButton.classList.add("approve");
-                        confirmButton.textContent = "Approve Hospital";
-                    } else {
-                        icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
-                        confirmButton.classList.remove("approve");
-                        confirmButton.textContent = "Reject Hospital";
-                    }
-
-                    dialog.showModal();
-                });
-            });
-
-            cancelButton.addEventListener("click", function () {
-                pendingForm = null;
-                dialog.close();
-            });
-
-            confirmButton.addEventListener("click", function () {
-                if (!pendingForm) return;
-
-                const formToSubmit = pendingForm;
-                pendingForm = null;
-                dialog.close();
-
-                // Submit the original POST form, including its CSRF token.
-                HTMLFormElement.prototype.submit.call(formToSubmit);
-            });
-
-            dialog.addEventListener("click", function (event) {
-                if (event.target === dialog) {
-                    pendingForm = null;
-                    dialog.close();
-                }
-            });
-
-            dialog.addEventListener("close", function () {
-                pendingForm = null;
-            });
-        });
-    </script>
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
 
 </body>
 

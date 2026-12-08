@@ -1,3 +1,8 @@
+// ========================================
+// LIFELINK DONOR MANAGEMENT
+// Availability confirmation dialog for the donor details page.
+// ========================================
+
 const availabilityDialog = document.getElementById("availabilityConfirmDialog");
 
 if (availabilityDialog) {

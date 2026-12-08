@@ -1,0 +1,142 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | {% if is_edit %}Edit User{% else %}Add User{% endif %}</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="users" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>{% if is_edit %}Edit User Account{% else %}Add User Account{% endif %}</h1>
+                    <p>{% if is_edit %}Update details and permissions for {{ selected_user.username }}.{% else %}Create a new LifeLink user account.{% endif %}</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <a href="{% if is_edit %}{% url 'user_details' selected_user.id %}{% else %}{% url 'user_management' %}{% endif %}"
+                class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                {% if is_edit %}Back to User Details{% else %}Back to Users{% endif %}
+            </a>
+
+            <section class="module-form-card">
+                <div class="module-form-header">
+                    <h2>{% if is_edit %}{{ selected_user.username }}{% else %}Account Details{% endif %}</h2>
+                    <p>Assign the user's role, contact details, and access permissions.</p>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="form-nonfield-errors" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    <div class="module-form-grid">
+                        <div class="module-form-field">
+                            <label for="{{ form.username.id_for_label }}">Username</label>
+                            {{ form.username }}
+                            {% if form.username.errors %}<ul class="field-errors">{% for e in form.username.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.email.id_for_label }}">Email Address</label>
+                            {{ form.email }}
+                            {% if form.email.errors %}<ul class="field-errors">{% for e in form.email.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.first_name.id_for_label }}">First Name</label>
+                            {{ form.first_name }}
+                            {% if form.first_name.errors %}<ul class="field-errors">{% for e in form.first_name.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.last_name.id_for_label }}">Last Name</label>
+                            {{ form.last_name }}
+                            {% if form.last_name.errors %}<ul class="field-errors">{% for e in form.last_name.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.phone_number.id_for_label }}">Phone Number</label>
+                            {{ form.phone_number }}
+                            {% if form.phone_number.errors %}<ul class="field-errors">{% for e in form.phone_number.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.role.id_for_label }}">Account Role</label>
+                            {{ form.role }}
+                            {% if form.role.errors %}<ul class="field-errors">{% for e in form.role.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.is_staff.id_for_label }}">Staff Access</label>
+                            <div class="checkbox-row">
+                                {{ form.is_staff }}
+                                <span>Allow admin portal access (requires Administrator role)</span>
+                            </div>
+                            {% if form.is_staff.errors %}<ul class="field-errors">{% for e in form.is_staff.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.is_active.id_for_label }}">Account Status</label>
+                            <div class="checkbox-row">
+                                {{ form.is_active }}
+                                <span>Account is active and allowed to log in</span>
+                            </div>
+                            {% if form.is_active.errors %}<ul class="field-errors">{% for e in form.is_active.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        {% if not is_edit %}
+                        <div class="module-form-field">
+                            <label for="{{ form.password1.id_for_label }}">Password</label>
+                            {{ form.password1 }}
+                            {% if form.password1.errors %}<ul class="field-errors">{% for e in form.password1.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.password2.id_for_label }}">Confirm Password</label>
+                            {{ form.password2 }}
+                            {% if form.password2.errors %}<ul class="field-errors">{% for e in form.password2.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="module-form-actions">
+                        <a href="{% if is_edit %}{% url 'user_details' selected_user.id %}{% else %}{% url 'user_management' %}{% endif %}"
+                            class="module-secondary-btn">Cancel</a>
+                        <button type="submit" class="module-primary-btn">
+                            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                            {% if is_edit %}Save Changes{% else %}Create User{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

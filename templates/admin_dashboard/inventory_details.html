@@ -1,0 +1,285 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Inventory Batch {{ item.batch_number }}</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/inventory-management.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="inventory" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Inventory Details</h1>
+                    <p>Inspect blood batch status, safety testing, and hospital source.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="inventory-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="inventory-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <a href="{% url 'inventory_management' %}" class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Blood Inventory
+            </a>
+
+            <section class="inventory-hero">
+                <div class="inventory-identity">
+                    <div class="inventory-icon">
+                        <i class="fa-solid fa-droplet" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <h2>Batch {{ item.batch_number }}</h2>
+                        <p>{{ item.get_blood_group_display }} · {{ item.get_component_display }} · {{ item.hospital.hospital_name }}</p>
+                    </div>
+                </div>
+
+                <div class="inventory-hero-badges">
+                    <span class="blood-group-badge">{{ item.blood_group }}</span>
+                    <span class="status-badge
+                        {% if item.testing_status == 'CLEARED' %}cleared
+                        {% elif item.testing_status == 'REACTIVE' %}reactive
+                        {% else %}pending{% endif %}">
+                        {{ item.get_testing_status_display }}
+                    </span>
+                    <span class="status-badge
+                        {% if item.inventory_status == 'AVAILABLE' %}available
+                        {% elif item.inventory_status == 'DISCARDED' %}discarded
+                        {% else %}quarantined{% endif %}">
+                        {{ item.get_inventory_status_display }}
+                    </span>
+                    {% if is_expired %}
+                    <span class="status-badge expired">Expired</span>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="details-grid">
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-vial" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Blood Stock Information</h3>
+                            <p>Blood group, component, and unit counts</p>
+                        </div>
+                    </div>
+
+                    <div class="details-list">
+                        <div class="detail-item">
+                            <span class="detail-label">Batch Number</span>
+                            <span class="detail-value">{{ item.batch_number }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Available Units</span>
+                            <span class="detail-value">{{ item.units_available }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Blood Group</span>
+                            <span class="detail-value">{{ item.get_blood_group_display }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Component</span>
+                            <span class="detail-value">{{ item.get_component_display }}</span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Storage Location</span>
+                            <span class="detail-value">{{ item.storage_location|default:"Not specified" }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-hospital" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Hospital Information</h3>
+                            <p>Source blood bank / hospital details</p>
+                        </div>
+                    </div>
+
+                    <div class="details-list">
+                        <div class="detail-item full">
+                            <span class="detail-label">Hospital Name</span>
+                            <span class="detail-value">
+                                <a href="{% url 'hospital_details' item.hospital.id %}">
+                                    {{ item.hospital.hospital_name }}
+                                </a>
+                            </span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Registration Number</span>
+                            <span class="detail-value">{{ item.hospital.registration_number }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Verification Status</span>
+                            <span class="detail-value">{{ item.hospital.get_verification_status_display }}</span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Location</span>
+                            <span class="detail-value">{{ item.hospital.city }}, {{ item.hospital.district }}, {{ item.hospital.state }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-shield-heart" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Safety &amp; Lifecycle</h3>
+                            <p>Collection, expiry, and clearance status</p>
+                        </div>
+                    </div>
+
+                    <div class="details-list">
+                        <div class="detail-item">
+                            <span class="detail-label">Collection Date</span>
+                            <span class="detail-value">{{ item.collection_date|date:"d M Y" }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Expiry Date</span>
+                            <span class="detail-value">
+                                {{ item.expiry_date|date:"d M Y" }}
+                                {% if is_expired %} (Expired){% endif %}
+                            </span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Testing Status</span>
+                            <span class="detail-value">{{ item.get_testing_status_display }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Inventory Status</span>
+                            <span class="detail-value">{{ item.get_inventory_status_display }}</span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Eligible for Public Availability</span>
+                            <span class="detail-value">
+                                {% if is_effectively_available %}
+                                Yes — verified hospital, cleared testing, valid expiry, and positive stock
+                                {% else %}
+                                No — excluded from available stock
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Record Timestamps</h3>
+                            <p>Creation and modification history</p>
+                        </div>
+                    </div>
+
+                    <div class="details-list">
+                        <div class="detail-item full">
+                            <span class="detail-label">Created At</span>
+                            <span class="detail-value">{{ item.created_at|date:"d M Y, h:i A" }}</span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Last Updated</span>
+                            <span class="detail-value">{{ item.updated_at|date:"d M Y, h:i A" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="inventory-actions-panel">
+                <div class="inventory-actions-header">
+                    <div>
+                        <h3>Manage Batch Status &amp; Record</h3>
+                        <p>Expired, reactive, un-cleared, zero-unit, or unverified-hospital batches cannot be marked Available.</p>
+                    </div>
+                    <div class="inventory-actions-buttons">
+                        <a href="{% url 'inventory_edit' item.id %}" class="inventory-secondary-btn">
+                            <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit Record
+                        </a>
+                        <form method="POST" action="{% url 'inventory_delete' item.id %}" class="confirm-action"
+                            data-confirm-title="Delete inventory batch?"
+                            data-confirm-message="Are you sure you want to permanently delete batch {{ item.batch_number }}?"
+                            data-confirm-label="Delete Batch"
+                            data-confirm-tone="negative">
+                            {% csrf_token %}
+                            <button type="submit" class="inventory-danger-btn">
+                                <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete Record
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="inventory-status-controls">
+                    <form method="POST" action="{% url 'update_inventory_testing_status' item.id %}"
+                        class="inventory-status-form confirm-action"
+                        data-confirm-title="Update testing status?"
+                        data-confirm-message="Changing testing status away from Cleared will automatically quarantine Available stock."
+                        data-confirm-label="Update Testing Status"
+                        data-confirm-tone="positive">
+                        {% csrf_token %}
+                        <label for="id_quick_testing_status">Update Testing Status</label>
+                        <div class="inventory-status-row">
+                            <select name="testing_status" id="id_quick_testing_status">
+                                {% for value, label in testing_status_choices %}
+                                <option value="{{ value }}" {% if item.testing_status == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="inventory-primary-btn">Update</button>
+                        </div>
+                    </form>
+
+                    <form method="POST" action="{% url 'update_inventory_status' item.id %}"
+                        class="inventory-status-form confirm-action"
+                        data-confirm-title="Update inventory status?"
+                        data-confirm-message="Confirm updating inventory status for batch {{ item.batch_number }}."
+                        data-confirm-label="Update Inventory Status"
+                        data-confirm-tone="positive">
+                        {% csrf_token %}
+                        <label for="id_quick_inventory_status">Update Inventory Status</label>
+                        <div class="inventory-status-row">
+                            <select name="inventory_status" id="id_quick_inventory_status">
+                                {% for value, label in inventory_status_choices %}
+                                <option value="{{ value }}" {% if item.inventory_status == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="inventory-primary-btn">Update</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    {% include "admin_dashboard/_confirm_dialog.html" %}
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

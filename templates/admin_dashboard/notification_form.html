@@ -1,0 +1,112 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | {% if is_edit %}Edit Notification{% else %}Send Notification{% endif %}</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="notifications" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>{% if is_edit %}Edit Notification{% else %}Send Notification{% endif %}</h1>
+                    <p>{% if is_edit %}Update notification details.{% else %}Deliver an alert or system message to a LifeLink account.{% endif %}</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <a href="{% if is_edit %}{% url 'notification_detail' notification.id %}{% else %}{% url 'notification_management' %}{% endif %}"
+                class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                {% if is_edit %}Back to Notification{% else %}Back to Notifications{% endif %}
+            </a>
+
+            <section class="module-form-card">
+                <div class="module-form-header">
+                    <h2>{% if is_edit %}Notification Details{% else %}Compose Notification{% endif %}</h2>
+                    <p>Choose the recipient, notification type, and optional linked blood request.</p>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="form-nonfield-errors" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    <div class="module-form-grid">
+                        <div class="module-form-field">
+                            <label for="{{ form.recipient.id_for_label }}">Recipient</label>
+                            {{ form.recipient }}
+                            {% if form.recipient.errors %}<ul class="field-errors">{% for e in form.recipient.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.notification_type.id_for_label }}">Notification Type</label>
+                            {{ form.notification_type }}
+                            {% if form.notification_type.errors %}<ul class="field-errors">{% for e in form.notification_type.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field full">
+                            <label for="{{ form.title.id_for_label }}">Title</label>
+                            {{ form.title }}
+                            {% if form.title.errors %}<ul class="field-errors">{% for e in form.title.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field full">
+                            <label for="{{ form.message.id_for_label }}">Message</label>
+                            {{ form.message }}
+                            {% if form.message.errors %}<ul class="field-errors">{% for e in form.message.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.related_request.id_for_label }}">Related Blood Request</label>
+                            {{ form.related_request }}
+                            {% if form.related_request.errors %}<ul class="field-errors">{% for e in form.related_request.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="module-form-field">
+                            <label for="{{ form.is_read.id_for_label }}">Read Status</label>
+                            <div class="checkbox-row">
+                                {{ form.is_read }}
+                                <span>Mark as already read</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="module-form-actions">
+                        <a href="{% if is_edit %}{% url 'notification_detail' notification.id %}{% else %}{% url 'notification_management' %}{% endif %}"
+                            class="module-secondary-btn">Cancel</a>
+                        <button type="submit" class="module-primary-btn">
+                            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                            {% if is_edit %}Save Changes{% else %}Send Notification{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

@@ -126,3 +126,11 @@ class BloodRequest(models.Model):
 
     def __str__(self):
         return f"{self.request_number} - {self.blood_group}"
+
+
+OPEN_REQUEST_STATUSES = (
+    BloodRequest.RequestStatus.PENDING,
+    BloodRequest.RequestStatus.UNDER_REVIEW,
+    BloodRequest.RequestStatus.APPROVED,
+    BloodRequest.RequestStatus.PARTIALLY_FULFILLED,
+)

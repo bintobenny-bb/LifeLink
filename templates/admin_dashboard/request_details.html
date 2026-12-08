@@ -1,0 +1,215 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Blood Request {{ blood_request.request_number }}</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="requests" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Blood Request Details</h1>
+                    <p>Review clinical requirements, matching stock availability, and request status.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <a href="{% url 'request_management' %}" class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Blood Requests
+            </a>
+
+            <section class="detail-hero">
+                <div class="detail-identity">
+                    <div class="detail-icon"><i class="fa-solid fa-file-medical" aria-hidden="true"></i></div>
+                    <div>
+                        <h2>{{ blood_request.request_number }}</h2>
+                        <p>{{ blood_request.get_blood_group_display }} · {{ blood_request.get_component_display }} · {{ blood_request.units_required }} unit{{ blood_request.units_required|pluralize }}</p>
+                    </div>
+                </div>
+
+                <div class="detail-badges">
+                    <span class="pill-badge red">{{ blood_request.blood_group }}</span>
+                    <span class="pill-badge
+                        {% if blood_request.priority == 'EMERGENCY' %}red
+                        {% elif blood_request.priority == 'URGENT' %}orange
+                        {% else %}blue{% endif %}">
+                        {{ blood_request.get_priority_display }}
+                    </span>
+                    <span class="pill-badge
+                        {% if blood_request.status == 'FULFILLED' or blood_request.status == 'APPROVED' %}green
+                        {% elif blood_request.status == 'REJECTED' or blood_request.status == 'CANCELLED' %}red
+                        {% else %}orange{% endif %}">
+                        {{ blood_request.get_status_display }}
+                    </span>
+                </div>
+            </section>
+
+            <section class="details-grid">
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-droplet" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Blood Requirement</h3>
+                            <p>Requested product and matching cleared stock</p>
+                        </div>
+                    </div>
+                    <div class="details-list">
+                        <div class="detail-item">
+                            <span class="detail-label">Blood Group</span>
+                            <span class="detail-value">{{ blood_request.get_blood_group_display }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Component</span>
+                            <span class="detail-value">{{ blood_request.get_component_display }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Units Required</span>
+                            <span class="detail-value">{{ blood_request.units_required }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Available Matching Units</span>
+                            <span class="detail-value">{{ matching_available_units }}</span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Required By</span>
+                            <span class="detail-value">{{ blood_request.required_by|date:"d M Y, h:i A" }}</span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Reason</span>
+                            <span class="detail-value">{{ blood_request.reason|linebreaksbr }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-user-injured" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Requester, Patient &amp; Hospital</h3>
+                            <p>Linked LifeLink profiles for this request</p>
+                        </div>
+                    </div>
+                    <div class="details-list">
+                        <div class="detail-item full">
+                            <span class="detail-label">Submitted By</span>
+                            <span class="detail-value">
+                                <a href="{% url 'user_details' blood_request.requested_by.id %}">
+                                    {{ blood_request.requested_by.get_full_name|default:blood_request.requested_by.username }} (@{{ blood_request.requested_by.username }})
+                                </a>
+                            </span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Patient Profile</span>
+                            <span class="detail-value">
+                                {% if blood_request.patient %}
+                                <a href="{% url 'patient_details' blood_request.patient.id %}">
+                                    {{ blood_request.patient.user.get_full_name|default:blood_request.patient.user.username }}
+                                </a>
+                                {% else %}
+                                Not linked to a patient profile
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Requesting Hospital</span>
+                            <span class="detail-value">
+                                {% if blood_request.requesting_hospital %}
+                                <a href="{% url 'hospital_details' blood_request.requesting_hospital.id %}">
+                                    {{ blood_request.requesting_hospital.hospital_name }}
+                                </a>
+                                {% else %}
+                                Not specified
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Created At</span>
+                            <span class="detail-value">{{ blood_request.created_at|date:"d M Y, h:i A" }}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Last Updated</span>
+                            <span class="detail-value">{{ blood_request.updated_at|date:"d M Y, h:i A" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="action-panel">
+                <div class="action-panel-header">
+                    <div>
+                        <h3>Manage Request Status</h3>
+                        <p>Updating the request status records administrative notes and sends a notification to the requester.</p>
+                    </div>
+                    <div class="module-header-actions">
+                        <a href="{% url 'request_edit' blood_request.id %}" class="module-secondary-btn">
+                            <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit Request
+                        </a>
+                        <form method="POST" action="{% url 'request_delete' blood_request.id %}"
+                            class="confirm-action"
+                            data-confirm-title="Delete blood request?"
+                            data-confirm-message="Are you sure you want to permanently delete blood request {{ blood_request.request_number }}?"
+                            data-confirm-label="Delete Request"
+                            data-confirm-tone="negative">
+                            {% csrf_token %}
+                            <button type="submit" class="module-danger-btn">
+                                <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete Request
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <form method="POST" action="{% url 'update_request_status' blood_request.id %}"
+                    class="status-update-form">
+                    {% csrf_token %}
+                    <select name="status" aria-label="New request status">
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if blood_request.status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="admin_notes" value="{{ blood_request.admin_notes }}"
+                        placeholder="Administrative review notes (optional)">
+                    <button type="submit" class="module-primary-btn">
+                        <i class="fa-solid fa-check" aria-hidden="true"></i> Update Status
+                    </button>
+                </form>
+            </section>
+        </main>
+    </div>
+
+    {% include "admin_dashboard/_confirm_dialog.html" %}
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

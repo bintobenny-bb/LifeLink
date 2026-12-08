@@ -1,7 +1,27 @@
 
 from django.db import models
 from django.core.exceptions import ValidationError
+from django.utils import timezone
+
 from hospitals.models import HospitalProfile
+
+
+class BloodInventoryQuerySet(models.QuerySet):
+    def available(self):
+        """Units that may actually be offered to a requester.
+
+        Only stock at verified hospitals, cleared by testing, still within
+        its expiry date and with units left is considered available.
+        """
+        return self.filter(
+            hospital__verification_status=(
+                HospitalProfile.VerificationStatus.VERIFIED
+            ),
+            inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+            expiry_date__gt=timezone.localdate(),
+            units_available__gt=0,
+        )
 
 
 class BloodInventory(models.Model):
@@ -78,6 +98,8 @@ class BloodInventory(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = BloodInventoryQuerySet.as_manager()
 
     def clean(self):
         super().clean()

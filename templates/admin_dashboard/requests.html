@@ -1,0 +1,335 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Blood Requests Management</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="requests" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Blood Requests Management</h1>
+                    <p>Review, prioritize, approve, and manage patient and hospital blood requests.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="module-stats-grid" aria-label="Blood requests overview">
+                <a href="{% url 'request_management' %}"
+                    class="stat-card stat-card-link{% if not selected_status and not selected_priority and not selected_scope %} is-selected{% endif %}">
+                    <div class="stat-icon blue"><i class="fa-solid fa-file-medical"></i></div>
+                    <div>
+                        <p>Total Requests</p>
+                        <h2>{{ total_requests }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'request_management' %}?status=PENDING"
+                    class="stat-card stat-card-link{% if selected_status == 'PENDING' %} is-selected{% endif %}">
+                    <div class="stat-icon orange"><i class="fa-solid fa-clock"></i></div>
+                    <div>
+                        <p>Pending Requests</p>
+                        <h2>{{ pending_requests }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'request_management' %}?scope=open"
+                    class="stat-card stat-card-link{% if selected_scope == 'open' %} is-selected{% endif %}">
+                    <div class="stat-icon purple"><i class="fa-solid fa-folder-open"></i></div>
+                    <div>
+                        <p>Open Requests</p>
+                        <h2>{{ open_requests }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'request_management' %}?priority=EMERGENCY"
+                    class="stat-card stat-card-link{% if selected_priority == 'EMERGENCY' %} is-selected{% endif %}">
+                    <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <p>Emergency Requests</p>
+                        <h2>{{ emergency_requests }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'request_management' %}?status=FULFILLED"
+                    class="stat-card stat-card-link{% if selected_status == 'FULFILLED' %} is-selected{% endif %}">
+                    <div class="stat-icon green"><i class="fa-solid fa-circle-check"></i></div>
+                    <div>
+                        <p>Fulfilled Requests</p>
+                        <h2>{{ fulfilled_requests }}</h2>
+                    </div>
+                </a>
+            </section>
+
+            <section class="hospital-management-card">
+                <div class="module-header-bar">
+                    <div class="management-header" style="margin-bottom: 0;">
+                        <h2>Registered Blood Requests</h2>
+                        <p>Search by request ID, patient, hospital, or requester and filter by clinical priority or status.</p>
+                    </div>
+                    <div class="module-header-actions">
+                        <a href="{% url 'request_export' %}{% if export_query %}?{{ export_query }}{% endif %}"
+                            class="module-secondary-btn">
+                            <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV
+                        </a>
+                        <a href="{% url 'request_add' %}" class="module-primary-btn">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Blood Request
+                        </a>
+                    </div>
+                </div>
+
+                <form method="GET" class="module-filter-form">
+                    {% if selected_scope %}
+                    <input type="hidden" name="scope" value="{{ selected_scope }}">
+                    {% endif %}
+
+                    <label class="search-input">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" name="q" value="{{ search_query }}"
+                            placeholder="Search request ID, patient, hospital or reason..."
+                            aria-label="Search blood requests">
+                    </label>
+
+                    <select name="blood_group" aria-label="Filter by blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="component" aria-label="Filter by component">
+                        <option value="">All components</option>
+                        {% for value, label in component_choices %}
+                        <option value="{{ value }}" {% if selected_component == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="priority" aria-label="Filter by priority">
+                        <option value="">All priorities</option>
+                        {% for value, label in priority_choices %}
+                        <option value="{{ value }}" {% if selected_priority == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="status" aria-label="Filter by status">
+                        <option value="">All statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="sort" aria-label="Sort blood requests">
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>
+                            Newest first
+                        </option>
+                        <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>
+                            Oldest first
+                        </option>
+                        <option value="required_asc" {% if selected_sort == "required_asc" %}selected{% endif %}>
+                            Required By: Soonest
+                        </option>
+                        <option value="units_desc" {% if selected_sort == "units_desc" %}selected{% endif %}>
+                            Units: High to Low
+                        </option>
+                        <option value="units_asc" {% if selected_sort == "units_asc" %}selected{% endif %}>
+                            Units: Low to High
+                        </option>
+                    </select>
+
+                    <select name="per_page" aria-label="Requests per page">
+                        {% for size in page_size_choices %}
+                        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>
+                            {{ size }} per page
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit" class="search-button">Apply</button>
+                    <a href="{% url 'request_management' %}" class="module-secondary-btn">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Clear Filters
+                    </a>
+                </form>
+
+                <div class="module-results-summary" aria-live="polite">
+                    <strong>{{ filtered_count }} matching blood request{{ filtered_count|pluralize }}</strong>
+                    {% if filtered_count %}
+                    <span>Showing {{ range_start }}-{{ range_end }} of {{ filtered_count }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Patient</th>
+                                <th>Hospital</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units</th>
+                                <th>Priority</th>
+                                <th>Required By</th>
+                                <th>Request Date</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for req in blood_requests %}
+                            <tr class="clickable-row" data-href="{% url 'request_detail' req.id %}" tabindex="0"
+                                role="link" aria-label="View blood request {{ req.request_number }}">
+                                <td><span class="mono-code">{{ req.request_number }}</span></td>
+                                <td>
+                                    {% if req.patient %}
+                                    <strong>{{ req.patient.user.get_full_name|default:req.patient.user.username }}</strong>
+                                    {% else %}
+                                    —
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if req.requesting_hospital %}
+                                    {{ req.requesting_hospital.hospital_name }}
+                                    {% else %}
+                                    Not specified
+                                    {% endif %}
+                                </td>
+                                <td><span class="pill-badge red">{{ req.get_blood_group_display }}</span></td>
+                                <td>{{ req.get_component_display }}</td>
+                                <td><strong>{{ req.units_required }}</strong></td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.priority == 'EMERGENCY' %}red
+                                        {% elif req.priority == 'URGENT' %}orange
+                                        {% else %}blue{% endif %}">
+                                        {{ req.get_priority_display }}
+                                    </span>
+                                </td>
+                                <td>{{ req.required_by|date:"d M Y, h:i A" }}</td>
+                                <td>{{ req.created_at|date:"d M Y" }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.status == 'FULFILLED' or req.status == 'APPROVED' %}green
+                                        {% elif req.status == 'REJECTED' or req.status == 'CANCELLED' %}red
+                                        {% elif req.status == 'UNDER_REVIEW' or req.status == 'PARTIALLY_FULFILLED' %}purple
+                                        {% else %}orange{% endif %}">
+                                        {{ req.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="row-actions">
+                                        <a href="{% url 'request_detail' req.id %}" class="row-action-btn">
+                                            <i class="fa-solid fa-eye" aria-hidden="true"></i> View
+                                        </a>
+                                        <a href="{% url 'request_edit' req.id %}" class="row-action-btn">
+                                            <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit
+                                        </a>
+                                        <form method="POST" action="{% url 'request_delete' req.id %}"
+                                            class="confirm-action"
+                                            data-confirm-title="Delete blood request?"
+                                            data-confirm-message="Are you sure you want to delete request {{ req.request_number }}?"
+                                            data-confirm-label="Delete Request"
+                                            data-confirm-tone="negative">
+                                            {% csrf_token %}
+                                            <button type="submit" class="row-delete-btn">
+                                                <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="11" class="module-empty-cell">
+                                    <div class="module-empty-state">
+                                        <span class="module-empty-icon">
+                                            <i class="fa-solid fa-file-medical" aria-hidden="true"></i>
+                                        </span>
+                                        {% if total_requests %}
+                                        <h3>No matching blood requests</h3>
+                                        <p>Try adjusting your search or filter selections.</p>
+                                        <a href="{% url 'request_management' %}" class="module-secondary-btn">
+                                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Clear Filters
+                                        </a>
+                                        {% else %}
+                                        <h3>No blood requests yet</h3>
+                                        <p>Create a blood request to start coordinating patient and hospital needs.</p>
+                                        <a href="{% url 'request_add' %}" class="module-primary-btn">
+                                            <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Blood Request
+                                        </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="module-pagination" aria-label="Blood request pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    <div>
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}" rel="prev">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous
+                        </a>
+                        {% else %}
+                        <span class="disabled"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous</span>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}" rel="next">
+                            Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        {% else %}
+                        <span class="disabled">Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+
+    {% include "admin_dashboard/_confirm_dialog.html" %}
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

@@ -1,0 +1,270 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Notifications</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="notifications" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Notifications Center</h1>
+                    <p>Send alerts, review system notifications, and manage read status across LifeLink accounts.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="module-stats-grid four-cols" aria-label="Notifications overview">
+                <a href="{% url 'notification_management' %}"
+                    class="stat-card stat-card-link{% if not selected_read and not selected_type %} is-selected{% endif %}">
+                    <div class="stat-icon blue"><i class="fa-solid fa-bell"></i></div>
+                    <div>
+                        <p>Total Notifications</p>
+                        <h2>{{ total_notifications }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'notification_management' %}?read_status=unread"
+                    class="stat-card stat-card-link{% if selected_read == 'unread' %} is-selected{% endif %}">
+                    <div class="stat-icon orange"><i class="fa-solid fa-envelope"></i></div>
+                    <div>
+                        <p>Unread Notifications</p>
+                        <h2>{{ unread_notifications }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'notification_management' %}?read_status=read"
+                    class="stat-card stat-card-link{% if selected_read == 'read' %} is-selected{% endif %}">
+                    <div class="stat-icon green"><i class="fa-solid fa-envelope-open"></i></div>
+                    <div>
+                        <p>Read Notifications</p>
+                        <h2>{{ read_notifications }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'notification_management' %}?notification_type=EMERGENCY"
+                    class="stat-card stat-card-link{% if selected_type == 'EMERGENCY' %} is-selected{% endif %}">
+                    <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <p>Emergency &amp; Donor Alerts</p>
+                        <h2>{{ alert_notifications }}</h2>
+                    </div>
+                </a>
+            </section>
+
+            <section class="hospital-management-card">
+                <div class="module-header-bar">
+                    <div class="management-header" style="margin-bottom: 0;">
+                        <h2>Platform Notifications</h2>
+                        <p>Manage user notifications, emergency alerts, and request updates.</p>
+                    </div>
+                    <div class="module-header-actions">
+                        <form method="POST" action="{% url 'notification_mark_all_read' %}" style="margin: 0;">
+                            {% csrf_token %}
+                            <button type="submit" class="module-secondary-btn">
+                                <i class="fa-solid fa-check-double" aria-hidden="true"></i> Mark All Read
+                            </button>
+                        </form>
+                        <a href="{% url 'notification_add' %}" class="module-primary-btn">
+                            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send Notification
+                        </a>
+                    </div>
+                </div>
+
+                <form method="GET" class="module-filter-form">
+                    <label class="search-input">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" name="q" value="{{ search_query }}"
+                            placeholder="Search title, message, recipient or request ID..."
+                            aria-label="Search notifications">
+                    </label>
+
+                    <select name="notification_type" aria-label="Filter by notification type">
+                        <option value="">All types</option>
+                        {% for value, label in type_choices %}
+                        <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="read_status" aria-label="Filter by read status">
+                        <option value="">All states</option>
+                        <option value="unread" {% if selected_read == "unread" %}selected{% endif %}>Unread</option>
+                        <option value="read" {% if selected_read == "read" %}selected{% endif %}>Read</option>
+                    </select>
+
+                    <select name="sort" aria-label="Sort notifications">
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Newest first</option>
+                        <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>Oldest first</option>
+                    </select>
+
+                    <select name="per_page" aria-label="Notifications per page">
+                        {% for size in page_size_choices %}
+                        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>
+                            {{ size }} per page
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit" class="search-button">Apply</button>
+                    <a href="{% url 'notification_management' %}" class="module-secondary-btn">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Clear Filters
+                    </a>
+                </form>
+
+                <div class="module-results-summary" aria-live="polite">
+                    <strong>{{ filtered_count }} matching notification{{ filtered_count|pluralize }}</strong>
+                    {% if filtered_count %}
+                    <span>Showing {{ range_start }}-{{ range_end }} of {{ filtered_count }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table">
+                        <thead>
+                            <tr>
+                                <th>Title</th>
+                                <th>Recipient</th>
+                                <th>Type</th>
+                                <th>Related Request</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in notifications_list %}
+                            <tr class="clickable-row{% if not item.is_read %} unread-row{% endif %}"
+                                data-href="{% url 'notification_detail' item.id %}" tabindex="0" role="link"
+                                aria-label="View notification {{ item.title }}">
+                                <td><strong>{{ item.title }}</strong></td>
+                                <td>{{ item.recipient.username }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if item.notification_type == 'EMERGENCY' %}red
+                                        {% elif item.notification_type == 'DONOR_ALERT' %}orange
+                                        {% elif item.notification_type == 'REQUEST_UPDATE' %}purple
+                                        {% else %}blue{% endif %}">
+                                        {{ item.get_notification_type_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if item.related_request %}
+                                    <span class="mono-code">{{ item.related_request.request_number }}</span>
+                                    {% else %}
+                                    —
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if item.is_read %}
+                                    <span class="pill-badge green">Read</span>
+                                    {% else %}
+                                    <span class="pill-badge orange">Unread</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ item.created_at|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <div class="row-actions">
+                                        <a href="{% url 'notification_detail' item.id %}" class="row-action-btn">
+                                            <i class="fa-solid fa-eye" aria-hidden="true"></i> View
+                                        </a>
+                                        <a href="{% url 'notification_edit' item.id %}" class="row-action-btn">
+                                            <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit
+                                        </a>
+                                        <form method="POST" action="{% url 'notification_delete' item.id %}"
+                                            class="confirm-action"
+                                            data-confirm-title="Delete notification?"
+                                            data-confirm-message="Are you sure you want to delete this notification?"
+                                            data-confirm-label="Delete"
+                                            data-confirm-tone="negative">
+                                            {% csrf_token %}
+                                            <button type="submit" class="row-delete-btn">
+                                                <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="7" class="module-empty-cell">
+                                    <div class="module-empty-state">
+                                        <span class="module-empty-icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
+                                        {% if total_notifications %}
+                                        <h3>No matching notifications</h3>
+                                        <p>Try adjusting your search or filter options.</p>
+                                        <a href="{% url 'notification_management' %}" class="module-secondary-btn">Clear Filters</a>
+                                        {% else %}
+                                        <h3>No notifications yet</h3>
+                                        <p>Send a notification or alert to a LifeLink user.</p>
+                                        <a href="{% url 'notification_add' %}" class="module-primary-btn">Send Notification</a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="module-pagination" aria-label="Notification pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    <div>
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}" rel="prev">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous
+                        </a>
+                        {% else %}
+                        <span class="disabled"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous</span>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}" rel="next">
+                            Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        {% else %}
+                        <span class="disabled">Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+
+    {% include "admin_dashboard/_confirm_dialog.html" %}
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

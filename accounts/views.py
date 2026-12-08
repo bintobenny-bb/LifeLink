@@ -31,21 +31,25 @@ def register(request):
 
 
 class RoleBasedLoginView(LoginView):
+    """Send each role to its own dashboard after signing in.
+
+    A ``next`` parameter supplied by ``@login_required`` only makes sense for
+    pages the user is allowed to open, so every user is routed to the
+    dashboard that matches their role instead of blindly following it.
+    """
+
     template_name = "accounts/login.html"
 
     def get_success_url(self):
-        if self.request.user.role == User.Role.ADMIN:
-            return self.get_default_redirect_url()
-        return super().get_success_url()
+        return self.get_default_redirect_url()
 
     def get_default_redirect_url(self):
-        if (
-            self.request.user.role == User.Role.ADMIN
-            and self.request.user.is_staff
-        ):
+        user = self.request.user
+
+        if user.role == User.Role.ADMIN and user.is_staff:
             return reverse("admin_dashboard")
 
-        if self.request.user.role == User.Role.HOSPITAL:
+        if user.role == User.Role.HOSPITAL:
             return reverse("hospital_dashboard")
 
         return reverse("dashboard")
@@ -63,5 +67,9 @@ def dashboard(request):
 
     return render(
         request,
-        "accounts/dashboard.html"
+        "accounts/dashboard.html",
+        {
+            "has_donor_profile": hasattr(request.user, "donor_profile"),
+            "has_patient_profile": hasattr(request.user, "patient_profile"),
+        }
     )

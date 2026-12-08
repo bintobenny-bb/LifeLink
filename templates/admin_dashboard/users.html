@@ -8,6 +8,7 @@
     <title>LifeLink | User Management</title>
 
     <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
@@ -126,27 +127,6 @@
     </style>
 </head>
 
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-        document.querySelectorAll(".user-row").forEach(function (row) {
-            row.addEventListener("click", function (event) {
-                if (event.target.closest("button, form, a, input, select")) {
-                    return;
-                }
-
-                window.location.assign(row.dataset.href);
-            });
-
-            row.addEventListener("keydown", function (event) {
-                if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    window.location.assign(row.dataset.href);
-                }
-            });
-        });
-    });
-</script>
-
 <body>
     <div class="admin-layout">
 
@@ -172,9 +152,18 @@
                 </div>
             </header>
 
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <!-- Statistics -->
             <section class="stats-grid">
-                <div class="stat-card">
+                <a href="{% url 'user_management' %}" class="stat-card stat-card-link{% if not selected_role %} is-selected{% endif %}"
+                    {% if not selected_role %}aria-current="page"{% endif %}>
                     <div class="stat-icon blue">
                         <i class="fa-solid fa-users"></i>
                     </div>
@@ -182,9 +171,11 @@
                         <p>Total Users</p>
                         <h2>{{ total_users }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card">
+                <a href="{% url 'user_management' %}?role=INDIVIDUAL"
+                    class="stat-card stat-card-link{% if selected_role == 'INDIVIDUAL' %} is-selected{% endif %}"
+                    {% if selected_role == 'INDIVIDUAL' %}aria-current="page"{% endif %}>
                     <div class="stat-icon green">
                         <i class="fa-solid fa-user"></i>
                     </div>
@@ -192,9 +183,11 @@
                         <p>Individual Accounts</p>
                         <h2>{{ individual_users }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card">
+                <a href="{% url 'user_management' %}?role=HOSPITAL"
+                    class="stat-card stat-card-link{% if selected_role == 'HOSPITAL' %} is-selected{% endif %}"
+                    {% if selected_role == 'HOSPITAL' %}aria-current="page"{% endif %}>
                     <div class="stat-icon red">
                         <i class="fa-solid fa-hospital"></i>
                     </div>
@@ -202,9 +195,11 @@
                         <p>Hospital Accounts</p>
                         <h2>{{ hospital_users }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card">
+                <a href="{% url 'user_management' %}?role=ADMIN"
+                    class="stat-card stat-card-link{% if selected_role == 'ADMIN' %} is-selected{% endif %}"
+                    {% if selected_role == 'ADMIN' %}aria-current="page"{% endif %}>
                     <div class="stat-icon orange">
                         <i class="fa-solid fa-user-shield"></i>
                     </div>
@@ -212,16 +207,19 @@
                         <p>Admin Accounts</p>
                         <h2>{{ admin_users }}</h2>
                     </div>
-                </div>
+                </a>
             </section>
 
             <!-- User Listing -->
             <section class="hospital-management-card">
-                <div class="management-header">
-                    <div>
+                <div class="module-header-bar">
+                    <div class="management-header" style="margin-bottom: 0;">
                         <h2>Registered Users</h2>
-                        <p>Browse accounts and filter them by account type.</p>
+                        <p>Browse accounts, filter by role or status, and create new LifeLink accounts.</p>
                     </div>
+                    <a href="{% url 'user_add' %}" class="module-primary-btn">
+                        <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Add User
+                    </a>
                 </div>
 
                 <!-- Search and role filter -->
@@ -247,9 +245,27 @@
                             Administrator
                         </option>
                     </select>
+                    <select name="status" aria-label="Filter by account status">
+                        <option value="">All statuses</option>
+                        <option value="active" {% if selected_status == "active" %}selected{% endif %}>Active</option>
+                        <option value="inactive" {% if selected_status == "inactive" %}selected{% endif %}>Inactive</option>
+                    </select>
+
+                    <select name="sort" aria-label="Sort users">
+                        <option value="username_asc" {% if selected_sort == "username_asc" %}selected{% endif %}>Username A-Z</option>
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Newest first</option>
+                        <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>Oldest first</option>
+                    </select>
+
+                    <select name="per_page" aria-label="Users per page">
+                        {% for size in page_size_choices %}
+                        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ size }} per page</option>
+                        {% endfor %}
+                    </select>
+
                     <button type="submit" class="search-button">Apply</button>
 
-                    {% if search_query or selected_role %}
+                    {% if search_query or selected_role or selected_status %}
                     <a href="{% url 'user_management' %}" class="clear-search">Clear</a>
                     {% endif %}
                 </form>
@@ -320,9 +336,32 @@
                         </tbody>
                     </table>
                 </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="module-pagination" aria-label="User list pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    <div>
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}" rel="prev">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous
+                        </a>
+                        {% else %}
+                        <span class="disabled"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous</span>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}" rel="next">
+                            Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        {% else %}
+                        <span class="disabled">Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
             </section>
         </main>
     </div>
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
 </body>
 
 </html>

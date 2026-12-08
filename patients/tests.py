@@ -121,9 +121,64 @@ class PatientManagementTests(TestCase):
         self.assertEqual(response.context["total_patients"], 2)
         self.assertEqual(response.context["patients_with_requests"], 2)
         self.assertEqual(response.context["total_patient_requests"], 2)
-        self.assertEqual(response.context["open_patient_requests"], 1)
-        self.assertEqual(response.context["emergency_patient_requests"], 1)
+        self.assertEqual(response.context["open_blood_requests"], 1)
+        self.assertEqual(response.context["emergency_blood_requests"], 1)
         self.assertEqual(response.context["patients"][0].request_count, 1)
+
+    def test_request_stat_filter_lists_linked_patients_and_admin_request_links(self):
+        linked_patient = self.create_patient("linked-patient")
+        unlinked_patient = self.create_patient("unlinked-patient")
+        self.create_blood_request(
+            linked_patient,
+            status=BloodRequest.RequestStatus.PENDING,
+        )
+        hospital = self.create_hospital()
+        BloodRequest.objects.create(
+            requested_by=self.admin,
+            requesting_hospital=hospital,
+            blood_group=BloodRequest.BloodGroup.A_POSITIVE,
+            component=BloodRequest.Component.PLASMA,
+            units_required=1,
+            priority=BloodRequest.Priority.EMERGENCY,
+            required_by=timezone.now() + timedelta(days=1),
+            reason="Hospital emergency request",
+            status=BloodRequest.RequestStatus.APPROVED,
+        )
+
+        filtered = self.client.get(
+            reverse("patient_management"),
+            {"has_requests": "1"},
+        )
+        self.assertEqual(list(filtered.context["patients"]), [linked_patient])
+        self.assertTrue(filtered.context["selected_has_requests"])
+        self.assertContains(filtered, 'name="has_requests"')
+        self.assertEqual(filtered.context["open_blood_requests"], 2)
+        self.assertEqual(filtered.context["emergency_blood_requests"], 1)
+        self.assertContains(
+            filtered,
+            f'href="{reverse("patient_management")}"',
+        )
+        self.assertContains(
+            filtered,
+            reverse("request_management") + "?scope=open",
+        )
+        self.assertContains(
+            filtered,
+            reverse("request_management") + "?priority=EMERGENCY",
+        )
+
+        empty = self.client.get(
+            reverse("patient_management"),
+            {"has_requests": "1", "q": "not-a-patient"},
+        )
+        self.assertEqual(list(empty.context["patients"]), [])
+        self.assertContains(empty, "No matching patients")
+
+        all_patients = self.client.get(reverse("patient_management"))
+        self.assertEqual(
+            set(all_patients.context["patients"]),
+            {linked_patient, unlinked_patient},
+        )
 
     def test_list_sorts_alphabetically_and_paginates(self):
         patients = [

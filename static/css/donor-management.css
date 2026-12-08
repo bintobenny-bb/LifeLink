@@ -9,11 +9,6 @@
     min-width: 0;
 }
 
-.donor-overview .stat-card-link.is-selected {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 2px rgba(214, 40, 57, 0.1);
-}
-
 .donor-list-card .management-header {
     display: flex;
     align-items: center;

@@ -35,34 +35,40 @@
             </header>
 
             <section class="patient-overview" aria-label="Patient overview">
-                <article class="stat-card">
+                <a class="stat-card stat-card-link{% if not selected_has_requests %} is-selected{% endif %}"
+                    href="{% url 'patient_management' %}"
+                    {% if not selected_has_requests %}aria-current="page"{% endif %}>
                     <div class="stat-icon blue"><i class="fa-solid fa-user-injured"></i></div>
                     <div>
                         <p>Registered Patients</p>
                         <h2>{{ total_patients }}</h2>
                     </div>
-                </article>
-                <article class="stat-card">
+                </a>
+                <a class="stat-card stat-card-link{% if selected_has_requests %} is-selected{% endif %}"
+                    href="{% url 'patient_management' %}?has_requests=1"
+                    {% if selected_has_requests %}aria-current="page"{% endif %}>
                     <div class="stat-icon green"><i class="fa-solid fa-users"></i></div>
                     <div>
                         <p>Patients With Requests</p>
                         <h2>{{ patients_with_requests }}</h2>
                     </div>
-                </article>
-                <article class="stat-card">
+                </a>
+                <a class="stat-card stat-card-link"
+                    href="{% url 'request_management' %}?scope=open">
                     <div class="stat-icon orange"><i class="fa-solid fa-file-medical"></i></div>
                     <div>
                         <p>Open Blood Requests</p>
-                        <h2>{{ open_patient_requests }}</h2>
+                        <h2>{{ open_blood_requests }}</h2>
                     </div>
-                </article>
-                <article class="stat-card">
+                </a>
+                <a class="stat-card stat-card-link"
+                    href="{% url 'request_management' %}?priority=EMERGENCY">
                     <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
                     <div>
                         <p>Emergency Requests</p>
-                        <h2>{{ emergency_patient_requests }}</h2>
+                        <h2>{{ emergency_blood_requests }}</h2>
                     </div>
-                </article>
+                </a>
             </section>
 
             <section class="hospital-management-card patient-list-card">
@@ -106,6 +112,13 @@
                             {{ label }}
                         </option>
                         {% endfor %}
+                    </select>
+
+                    <select name="has_requests" aria-label="Filter by linked blood requests">
+                        <option value="">All patients</option>
+                        <option value="1" {% if selected_has_requests %}selected{% endif %}>
+                            Patients with requests
+                        </option>
                     </select>
 
                     <select name="per_page" aria-label="Patients per page">

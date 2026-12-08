@@ -7,29 +7,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LifeLink | User Details</title>
     <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
-        .details-back {
-            display: inline-flex;
-            align-items: center;
-            gap: 9px;
-            color: var(--muted);
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 22px
-        }
-
-        .details-back:hover {
-            color: var(--primary)
-        }
+        /* Shared layout (.details-*, .detail-*, dialog) lives in
+           admin-dashboard.css; only user-specific rules stay here. */
 
         .user-hero,
-        .details-card,
         .account-panel {
             background: #fff;
             border: 1px solid var(--border);
@@ -100,92 +88,6 @@
             color: #cf2637
         }
 
-        .details-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 20px;
-            margin-bottom: 22px
-        }
-
-        .details-card {
-            padding: 23px;
-            min-width: 0
-        }
-
-        .details-card-header {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding-bottom: 17px;
-            margin-bottom: 17px;
-            border-bottom: 1px solid var(--border)
-        }
-
-        .details-card-icon {
-            width: 39px;
-            height: 39px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: #fff0f0;
-            color: var(--primary);
-            border-radius: 10px;
-            font-size: 16px;
-            flex-shrink: 0
-        }
-
-        .details-card-header h3,
-        .account-panel h3 {
-            font: 600 16px 'Outfit', sans-serif;
-            color: var(--navy)
-        }
-
-        .details-card-header p {
-            color: var(--muted);
-            font-size: 11px;
-            margin-top: 3px
-        }
-
-        .details-list {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 20px 24px
-        }
-
-        .detail-item {
-            min-width: 0
-        }
-
-        .detail-item.full {
-            grid-column: 1/-1
-        }
-
-        .detail-label {
-            display: block;
-            color: var(--muted);
-            font-size: 11px;
-            font-weight: 600;
-            margin-bottom: 6px
-        }
-
-        .detail-value {
-            display: block;
-            color: var(--navy);
-            font-size: 13px;
-            font-weight: 600;
-            overflow-wrap: anywhere;
-            line-height: 1.6
-        }
-
-        .detail-value a {
-            color: var(--primary);
-            text-decoration: none
-        }
-
-        .detail-value a:hover {
-            text-decoration: underline
-        }
-
         .role-badge {
             background: #eff8ff;
             color: #175cd3;
@@ -208,6 +110,11 @@
             align-items: center;
             justify-content: space-between;
             gap: 20px
+        }
+
+        .account-panel h3 {
+            font: 600 16px 'Outfit', sans-serif;
+            color: var(--navy)
         }
 
         .account-panel p {
@@ -242,15 +149,6 @@
             background: #ffe0e0
         }
 
-        .activate-btn {
-            background: #16834a;
-            color: #fff
-        }
-
-        .activate-btn:hover {
-            background: #116b3c
-        }
-
         .self-account-note {
             display: inline-flex;
             align-items: center;
@@ -263,89 +161,7 @@
             font-weight: 600
         }
 
-        .verification-dialog {
-            width: min(92vw, 430px);
-            max-width: 430px;
-            margin: auto;
-            padding: 0;
-            border: 1px solid var(--border);
-            border-radius: 18px;
-            background: #fff;
-            color: var(--text);
-            box-shadow: 0 24px 70px rgba(23, 33, 47, .24)
-        }
-
-        .verification-dialog::backdrop {
-            background: rgba(12, 20, 31, .62);
-            backdrop-filter: blur(4px)
-        }
-
-        .confirmation-content {
-            padding: 30px;
-            text-align: center
-        }
-
-        .confirmation-icon {
-            width: 62px;
-            height: 62px;
-            margin: 0 auto 17px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 18px;
-            background: #fff0f0;
-            color: var(--primary);
-            font-size: 25px
-        }
-
-        .confirmation-content h2 {
-            margin: 0 0 9px;
-            color: var(--navy);
-            font: 600 21px 'Outfit', sans-serif
-        }
-
-        .confirmation-content p {
-            margin: 0;
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.7
-        }
-
-        .confirmation-actions {
-            display: flex;
-            justify-content: center;
-            gap: 10px;
-            margin-top: 25px
-        }
-
-        .confirmation-button {
-            min-width: 112px;
-            padding: 11px 18px;
-            border: 0;
-            border-radius: 9px;
-            font: 700 12px 'DM Sans', sans-serif;
-            cursor: pointer
-        }
-
-        .confirmation-cancel {
-            background: #f1f4f8;
-            color: #475467
-        }
-
-        .confirmation-submit {
-            background: var(--primary);
-            color: #fff
-        }
-
-        .confirmation-submit.activate {
-            background: #16834a
-        }
-
         @media(max-width:800px) {
-            .details-grid {
-                grid-template-columns: 1fr
-            }
-
             .user-hero,
             .account-panel {
                 align-items: flex-start;
@@ -354,33 +170,12 @@
         }
 
         @media(max-width:500px) {
-            .details-list {
-                grid-template-columns: 1fr
-            }
-
-            .detail-item.full {
-                grid-column: auto
-            }
-
             .user-identity h2 {
                 font-size: 19px
             }
 
-            .user-hero,
-            .details-card {
+            .user-hero {
                 padding: 18px
-            }
-
-            .confirmation-content {
-                padding: 25px 20px
-            }
-
-            .confirmation-actions {
-                flex-direction: column-reverse
-            }
-
-            .confirmation-button {
-                width: 100%
             }
         }
     </style>
@@ -401,6 +196,14 @@
                     <div><strong>{{ request.user.username }}</strong><small>Administrator</small></div>
                 </div>
             </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
 
             <a href="{% url 'user_management' %}" class="details-back"><i class="fa-solid fa-arrow-left"></i>Back to
                 Users</a>
@@ -541,11 +344,16 @@
                     <p>{% if selected_user.is_active %}Deactivating this account will prevent the user from signing
                         in.{% else %}Activating this account will restore the user's ability to sign in.{% endif %}</p>
                 </div>
-                <div class="account-actions">
+                <div class="account-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <a href="{% url 'user_edit' selected_user.id %}" class="module-secondary-btn">
+                        <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit User
+                    </a>
                     {% if can_toggle_status %}
                     <form method="POST" action="{% url 'toggle_user_status' selected_user.id %}" class="confirm-action"
                         data-confirm-title="{% if selected_user.is_active %}Deactivate account?{% else %}Activate account?{% endif %}"
-                        data-confirm-message="{% if selected_user.is_active %}This user will no longer be able to sign in until the account is activated again.{% else %}This user will be able to sign in to LifeLink again.{% endif %}">
+                        data-confirm-message="{% if selected_user.is_active %}This user will no longer be able to sign in until the account is activated again.{% else %}This user will be able to sign in to LifeLink again.{% endif %}"
+                        data-confirm-label="{% if selected_user.is_active %}Deactivate Account{% else %}Activate Account{% endif %}"
+                        data-confirm-tone="{% if selected_user.is_active %}negative{% else %}positive{% endif %}">
                         {% csrf_token %}
                         {% if selected_user.is_active %}
                         <button type="submit" class="account-btn deactivate-btn"><i
@@ -555,102 +363,27 @@
                                 class="fa-solid fa-user-check"></i>Activate Account</button>
                         {% endif %}
                     </form>
+                    <form method="POST" action="{% url 'user_delete' selected_user.id %}" class="confirm-action"
+                        data-confirm-title="Delete user account?"
+                        data-confirm-message="Are you sure you want to permanently delete {{ selected_user.username }}? This action cannot be undone."
+                        data-confirm-label="Delete User"
+                        data-confirm-tone="negative">
+                        {% csrf_token %}
+                        <button type="submit" class="module-danger-btn">
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete User
+                        </button>
+                    </form>
                     {% else %}
-                    <div class="self-account-note"><i class="fa-solid fa-lock"></i>You cannot change your own account
-                        status.</div>
+                    <div class="self-account-note"><i class="fa-solid fa-lock"></i>You cannot change or delete your own account status.</div>
                     {% endif %}
                 </div>
             </section>
         </main>
     </div>
 
-    <dialog class="verification-dialog" id="accountConfirmDialog" aria-labelledby="accountDialogTitle"
-        aria-describedby="accountDialogMessage">
-        <div class="confirmation-content">
-            <div class="confirmation-icon" id="accountDialogIcon"><i class="fa-solid fa-shield-halved"></i></div>
-            <h2 id="accountDialogTitle">Confirm account action</h2>
-            <p id="accountDialogMessage">Please confirm this account status change.</p>
-            <div class="confirmation-actions">
-                <button type="button" class="confirmation-button confirmation-cancel"
-                    id="accountCancelButton">Cancel</button>
-                <button type="button" class="confirmation-button confirmation-submit"
-                    id="accountConfirmButton">Confirm</button>
-            </div>
-        </div>
-    </dialog>
+    {% include "admin_dashboard/_confirm_dialog.html" %}
 
-    <script>
-        document.addEventListener("DOMContentLoaded", function () {
-            const dialog = document.getElementById("accountConfirmDialog");
-            const title = document.getElementById("accountDialogTitle");
-            const message = document.getElementById("accountDialogMessage");
-            const icon = document.getElementById("accountDialogIcon");
-            const cancelButton = document.getElementById("accountCancelButton");
-            const confirmButton = document.getElementById("accountConfirmButton");
-            let pendingForm = null;
-
-            document.querySelectorAll(".confirm-action").forEach(function (form) {
-                form.addEventListener("submit", function (event) {
-                    event.preventDefault();
-                    pendingForm = form;
-                    const isActivation = form.querySelector(".activate-btn") !== null;
-                    title.textContent = form.dataset.confirmTitle || "Confirm account action";
-                    message.textContent = form.dataset.confirmMessage || "Please confirm this action.";
-
-                    if (isActivation) {
-                        icon.innerHTML = '<i class="fa-solid fa-user-check"></i>';
-                        confirmButton.classList.add("activate");
-                        confirmButton.textContent = "Activate Account";
-                    } else {
-                        icon.innerHTML = '<i class="fa-solid fa-user-slash"></i>';
-                        confirmButton.classList.remove("activate");
-                        confirmButton.textContent = "Deactivate Account";
-                    }
-                    dialog.showModal();
-                });
-            });
-
-            cancelButton.addEventListener("click", function () {
-                pendingForm = null;
-                dialog.close();
-            });
-
-            confirmButton.addEventListener("click", function () {
-                if (!pendingForm) return;
-                const formToSubmit = pendingForm;
-                pendingForm = null;
-                dialog.close();
-                HTMLFormElement.prototype.submit.call(formToSubmit);
-            });
-
-            dialog.addEventListener("click", function (event) {
-                if (event.target === dialog) {
-                    pendingForm = null;
-                    dialog.close();
-                }
-            });
-
-            dialog.addEventListener("close", function () {
-                pendingForm = null;
-            });
-        });
-        document.querySelectorAll(".user-row").forEach(row => {
-            row.addEventListener("click", function (event) {
-                if (event.target.closest("button, form, a, input, select")) {
-                    return;
-                }
-
-                window.location.href = this.dataset.href;
-            });
-
-            row.addEventListener("keydown", function (event) {
-                if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    window.location.href = this.dataset.href;
-                }
-            });
-        });
-    </script>
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
 </body>
 
 </html>

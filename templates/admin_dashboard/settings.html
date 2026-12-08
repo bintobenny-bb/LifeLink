@@ -1,0 +1,183 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Settings</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="settings" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Settings</h1>
+                    <p>Manage your administrator profile, security password, and platform configuration status.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="dashboard-split-grid">
+                <article class="module-form-card">
+                    <div class="module-form-header">
+                        <h2>Administrator Profile</h2>
+                        <p>Update your contact details for account {{ request.user.username }}.</p>
+                    </div>
+
+                    {% if profile_form.non_field_errors %}
+                    <div class="form-nonfield-errors" role="alert">{{ profile_form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <form method="POST" novalidate>
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="update_profile">
+
+                        <div class="module-form-grid">
+                            <div class="module-form-field">
+                                <label for="{{ profile_form.first_name.id_for_label }}">First Name</label>
+                                {{ profile_form.first_name }}
+                                {% if profile_form.first_name.errors %}<ul class="field-errors">{% for e in profile_form.first_name.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                            </div>
+
+                            <div class="module-form-field">
+                                <label for="{{ profile_form.last_name.id_for_label }}">Last Name</label>
+                                {{ profile_form.last_name }}
+                                {% if profile_form.last_name.errors %}<ul class="field-errors">{% for e in profile_form.last_name.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                            </div>
+
+                            <div class="module-form-field full">
+                                <label for="{{ profile_form.email.id_for_label }}">Email Address</label>
+                                {{ profile_form.email }}
+                                {% if profile_form.email.errors %}<ul class="field-errors">{% for e in profile_form.email.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                            </div>
+
+                            <div class="module-form-field full">
+                                <label for="{{ profile_form.phone_number.id_for_label }}">Phone Number</label>
+                                {{ profile_form.phone_number }}
+                                {% if profile_form.phone_number.errors %}<ul class="field-errors">{% for e in profile_form.phone_number.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                            </div>
+                        </div>
+
+                        <div class="module-form-actions">
+                            <button type="submit" class="module-primary-btn">
+                                <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save Profile
+                            </button>
+                        </div>
+                    </form>
+                </article>
+
+                <article class="module-form-card">
+                    <div class="module-form-header">
+                        <h2>Change Password</h2>
+                        <p>Update your administrator sign-in password securely.</p>
+                    </div>
+
+                    {% if password_form.non_field_errors %}
+                    <div class="form-nonfield-errors" role="alert">{{ password_form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <form method="POST" novalidate>
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_password">
+
+                        <div class="module-form-grid">
+                            <div class="module-form-field full">
+                                <label for="{{ password_form.old_password.id_for_label }}">Current Password</label>
+                                {{ password_form.old_password }}
+                                {% if password_form.old_password.errors %}<ul class="field-errors">{% for e in password_form.old_password.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                            </div>
+
+                            <div class="module-form-field full">
+                                <label for="{{ password_form.new_password1.id_for_label }}">New Password</label>
+                                {{ password_form.new_password1 }}
+                                {% if password_form.new_password1.errors %}<ul class="field-errors">{% for e in password_form.new_password1.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                            </div>
+
+                            <div class="module-form-field full">
+                                <label for="{{ password_form.new_password2.id_for_label }}">Confirm New Password</label>
+                                {{ password_form.new_password2 }}
+                                {% if password_form.new_password2.errors %}<ul class="field-errors">{% for e in password_form.new_password2.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                            </div>
+                        </div>
+
+                        <div class="module-form-actions">
+                            <button type="submit" class="module-primary-btn">
+                                <i class="fa-solid fa-key" aria-hidden="true"></i> Update Password
+                            </button>
+                        </div>
+                    </form>
+                </article>
+            </section>
+
+            <section class="details-card">
+                <div class="details-card-header">
+                    <div class="details-card-icon"><i class="fa-solid fa-server" aria-hidden="true"></i></div>
+                    <div>
+                        <h3>Platform Configuration &amp; Maintenance</h3>
+                        <p>Runtime configuration summary and optional internal maintenance tools</p>
+                    </div>
+                </div>
+
+                <div class="details-list">
+                    <div class="detail-item">
+                        <span class="detail-label">Database Backend</span>
+                        <span class="detail-value">{{ system_info.database_backend }}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Time Zone</span>
+                        <span class="detail-value">{{ system_info.timezone }}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">AI Assistant</span>
+                        <span class="detail-value">
+                            {% if system_info.ai_configured %}Configured{% else %}API Key Not Set{% endif %}
+                        </span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Email Backend</span>
+                        <span class="detail-value">{{ system_info.email_backend }}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Debug Mode</span>
+                        <span class="detail-value">{% if system_info.debug_mode %}Enabled{% else %}Disabled{% endif %}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Internal Maintenance Interface</span>
+                        <span class="detail-value">
+                            <a href="{% url 'admin:index' %}">Open Django Admin Maintenance Panel →</a>
+                        </span>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

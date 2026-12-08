@@ -1,0 +1,182 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | {% if is_edit %}Edit Inventory Batch{% else %}Add Blood Inventory{% endif %}</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/inventory-management.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="inventory" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>{% if is_edit %}Edit Blood Inventory{% else %}Add Blood Inventory{% endif %}</h1>
+                    <p>
+                        {% if is_edit %}
+                        Update blood stock details for batch {{ item.batch_number }}.
+                        {% else %}
+                        Record a new blood inventory batch for a verified hospital.
+                        {% endif %}
+                    </p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            <a href="{% if is_edit %}{% url 'inventory_detail' item.id %}{% else %}{% url 'inventory_management' %}{% endif %}"
+                class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                {% if is_edit %}Back to Batch Details{% else %}Back to Blood Inventory{% endif %}
+            </a>
+
+            <section class="inventory-form-card">
+                <div class="inventory-form-header">
+                    <h2>{% if is_edit %}Batch Information{% else %}New Blood Inventory Batch{% endif %}</h2>
+                    <p>Only verified hospitals are eligible to supply available blood stock. Expired or reactive batches cannot be marked Available.</p>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="inventory-form-errors" role="alert">
+                    {{ form.non_field_errors }}
+                </div>
+                {% endif %}
+
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    <div class="inventory-form-grid">
+                        <div class="inventory-form-field full">
+                            <label for="{{ form.hospital.id_for_label }}">Verified Hospital</label>
+                            {{ form.hospital }}
+                            {% if form.hospital.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.hospital.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.blood_group.id_for_label }}">Blood Group</label>
+                            {{ form.blood_group }}
+                            {% if form.blood_group.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.blood_group.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.component.id_for_label }}">Blood Component</label>
+                            {{ form.component }}
+                            {% if form.component.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.component.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.batch_number.id_for_label }}">Batch Number</label>
+                            {{ form.batch_number }}
+                            {% if form.batch_number.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.batch_number.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.units_available.id_for_label }}">Available Units</label>
+                            {{ form.units_available }}
+                            {% if form.units_available.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.units_available.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.collection_date.id_for_label }}">Collection Date</label>
+                            {{ form.collection_date }}
+                            {% if form.collection_date.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.collection_date.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.expiry_date.id_for_label }}">Expiry Date</label>
+                            {{ form.expiry_date }}
+                            {% if form.expiry_date.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.expiry_date.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.testing_status.id_for_label }}">Testing Status</label>
+                            {{ form.testing_status }}
+                            {% if form.testing_status.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.testing_status.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field">
+                            <label for="{{ form.inventory_status.id_for_label }}">Inventory Status</label>
+                            {{ form.inventory_status }}
+                            {% if form.inventory_status.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.inventory_status.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="inventory-form-field full">
+                            <label for="{{ form.storage_location.id_for_label }}">Storage Location</label>
+                            {{ form.storage_location }}
+                            {% if form.storage_location.errors %}
+                            <ul class="inventory-field-errors">
+                                {% for error in form.storage_location.errors %}<li>{{ error }}</li>{% endfor %}
+                            </ul>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="inventory-form-actions">
+                        <a href="{% if is_edit %}{% url 'inventory_detail' item.id %}{% else %}{% url 'inventory_management' %}{% endif %}"
+                            class="inventory-secondary-btn">Cancel</a>
+                        <button type="submit" class="inventory-primary-btn">
+                            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                            {% if is_edit %}Save Changes{% else %}Add Inventory Record{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

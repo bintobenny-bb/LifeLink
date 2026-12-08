@@ -1,0 +1,166 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | {{ notification.title }}</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="notifications" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Notification Details</h1>
+                    <p>Inspect delivery metadata, message content, and read state.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <a href="{% url 'notification_management' %}" class="details-back">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Notifications
+            </a>
+
+            <section class="detail-hero">
+                <div class="detail-identity">
+                    <div class="detail-icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></div>
+                    <div>
+                        <h2>{{ notification.title }}</h2>
+                        <p>Recipient: {{ notification.recipient.username }} · Sent {{ notification.created_at|date:"d M Y, h:i A" }}</p>
+                    </div>
+                </div>
+
+                <div class="detail-badges">
+                    <span class="pill-badge blue">{{ notification.get_notification_type_display }}</span>
+                    {% if notification.is_read %}
+                    <span class="pill-badge green">Read</span>
+                    {% else %}
+                    <span class="pill-badge orange">Unread</span>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="details-grid">
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Message Content</h3>
+                            <p>Full notification body delivered to the user</p>
+                        </div>
+                    </div>
+                    <div class="details-list">
+                        <div class="detail-item full">
+                            <span class="detail-label">Title</span>
+                            <span class="detail-value">{{ notification.title }}</span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Message</span>
+                            <span class="detail-value">{{ notification.message|linebreaksbr }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="details-card">
+                    <div class="details-card-header">
+                        <div class="details-card-icon"><i class="fa-solid fa-user" aria-hidden="true"></i></div>
+                        <div>
+                            <h3>Recipient &amp; Reference</h3>
+                            <p>Linked user account and blood request</p>
+                        </div>
+                    </div>
+                    <div class="details-list">
+                        <div class="detail-item full">
+                            <span class="detail-label">Recipient Account</span>
+                            <span class="detail-value">
+                                <a href="{% url 'user_details' notification.recipient.id %}">
+                                    {{ notification.recipient.username }} ({{ notification.recipient.get_role_display }})
+                                </a>
+                            </span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Related Blood Request</span>
+                            <span class="detail-value">
+                                {% if notification.related_request %}
+                                <a href="{% url 'request_detail' notification.related_request.id %}">
+                                    {{ notification.related_request.request_number }}
+                                </a>
+                                {% else %}
+                                None
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="detail-item full">
+                            <span class="detail-label">Created At</span>
+                            <span class="detail-value">{{ notification.created_at|date:"d M Y, h:i A" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="action-panel">
+                <div class="action-panel-header">
+                    <div>
+                        <h3>Notification Actions</h3>
+                        <p>Toggle read status, edit content, or remove this notification.</p>
+                    </div>
+                    <div class="module-header-actions">
+                        <form method="POST" action="{% url 'notification_toggle_read' notification.id %}" style="margin: 0;">
+                            {% csrf_token %}
+                            <button type="submit" class="module-secondary-btn">
+                                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                                {% if notification.is_read %}Mark as Unread{% else %}Mark as Read{% endif %}
+                            </button>
+                        </form>
+                        <a href="{% url 'notification_edit' notification.id %}" class="module-secondary-btn">
+                            <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit
+                        </a>
+                        <form method="POST" action="{% url 'notification_delete' notification.id %}"
+                            class="confirm-action"
+                            data-confirm-title="Delete notification?"
+                            data-confirm-message="Are you sure you want to permanently delete this notification?"
+                            data-confirm-label="Delete Notification"
+                            data-confirm-tone="negative">
+                            {% csrf_token %}
+                            <button type="submit" class="module-danger-btn">
+                                <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    {% include "admin_dashboard/_confirm_dialog.html" %}
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

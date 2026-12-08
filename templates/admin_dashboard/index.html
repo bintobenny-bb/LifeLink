@@ -8,6 +8,7 @@
     <title>LifeLink | Admin Dashboard</title>
 
     <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link
         href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
@@ -16,19 +17,14 @@
 </head>
 
 <body>
-
     <div class="admin-layout">
-
-        <!-- Sidebar -->
         {% include "admin_dashboard/_sidebar.html" with active_nav="overview" %}
 
-        <!-- Main Content -->
         <main class="main-content">
-
             <header class="topbar">
                 <div>
                     <h1>Dashboard Overview</h1>
-                    <p>Welcome back, {{ request.user.username }}!</p>
+                    <p>Welcome back, {{ request.user.username }}! Live overview of LifeLink blood bank operations.</p>
                 </div>
 
                 <div class="admin-profile">
@@ -42,64 +38,227 @@
                 </div>
             </header>
 
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <section class="welcome-section">
-                <h2>Welcome to LifeLink Administration</h2>
-                <p>Manage hospitals, donors, patients and blood bank operations from one place.</p>
+                <h2>LifeLink Blood Bank Command Center</h2>
+                <p>Monitor live blood inventory, hospital verifications, urgent blood requests, donors, and patient operations.</p>
             </section>
 
-            <section class="stats-grid">
-
-                <div class="stat-card">
-                    <div class="stat-icon red">
-                        <i class="fa-solid fa-hospital"></i>
+            <!-- Core KPIs -->
+            <section class="overview-kpis" aria-label="Key operational statistics">
+                <a href="{% url 'donor_management' %}" class="stat-card stat-card-link">
+                    <div class="stat-icon green"><i class="fa-solid fa-hand-holding-medical"></i></div>
+                    <div>
+                        <p>Total Registered Donors</p>
+                        <h2>{{ total_donors }}</h2>
                     </div>
+                </a>
+
+                <a href="{% url 'patient_management' %}" class="stat-card stat-card-link">
+                    <div class="stat-icon blue"><i class="fa-solid fa-user-injured"></i></div>
+                    <div>
+                        <p>Total Patients</p>
+                        <h2>{{ total_patients }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'hospital_management' %}" class="stat-card stat-card-link">
+                    <div class="stat-icon purple"><i class="fa-solid fa-hospital"></i></div>
                     <div>
                         <p>Registered Hospitals</p>
                         <h2>{{ total_hospitals }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <a href="{% url 'user_management' %}" class="stat-card stat-card-link">
-                    <div class="stat-icon blue">
-                        <i class="fa-solid fa-users"></i>
-                    </div>
+                <a href="{% url 'inventory_management' %}?scope=available" class="stat-card stat-card-link">
+                    <div class="stat-icon teal"><i class="fa-solid fa-droplet"></i></div>
                     <div>
-                        <p>Total Users</p>
-                        <h2>{{ total_users }}</h2>
+                        <p>Available Blood Units</p>
+                        <h2>{{ available_units }}</h2>
                     </div>
                 </a>
 
-                <div class="stat-card">
-                    <div class="stat-icon green">
-                        <i class="fa-solid fa-hand-holding-medical"></i>
-                    </div>
+                <a href="{% url 'request_management' %}?status=PENDING" class="stat-card stat-card-link">
+                    <div class="stat-icon orange"><i class="fa-solid fa-clock"></i></div>
                     <div>
-                        <p>Registered Donors</p>
-                        <h2>{{ total_donors }}</h2>
+                        <p>Pending Blood Requests</p>
+                        <h2>{{ pending_requests }}</h2>
                     </div>
-                </div>
+                </a>
 
-                <div class="stat-card">
-                    <div class="stat-icon orange">
-                        <i class="fa-solid fa-droplet"></i>
-                    </div>
+                <a href="{% url 'request_management' %}?priority=EMERGENCY" class="stat-card stat-card-link">
+                    <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
                     <div>
-                        <p>Blood Units Available</p>
-                        <h2>{{ available_units }}</h2>
+                        <p>Emergency Requests</p>
+                        <h2>{{ emergency_requests }}</h2>
                     </div>
-                </div>
-
+                </a>
             </section>
 
-            <section class="dashboard-placeholder">
-                <h2>Management Overview</h2>
-                <p>Hospital approvals, inventory monitoring and blood request management will appear here.</p>
+            <!-- Charts & Distributions -->
+            <section class="dashboard-split-grid">
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Blood Inventory by Blood Group</h2>
+                            <p>Available cleared units across verified hospitals</p>
+                        </div>
+                        <a href="{% url 'inventory_management' %}" class="analytics-card-link">Manage Inventory →</a>
+                    </div>
+
+                    <div class="bar-chart-list">
+                        {% for group in inventory_by_group %}
+                        <div class="bar-chart-row">
+                            <span class="bar-chart-label">{{ group.value }} ({{ group.label }})</span>
+                            <div class="bar-chart-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                                aria-valuenow="{{ group.bar_width }}" aria-label="{{ group.label }} available units">
+                                <span class="bar-chart-fill" style="width: {{ group.bar_width }}%"></span>
+                            </div>
+                            <span class="bar-chart-value">{{ group.units }} unit{{ group.units|pluralize }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Request Status Statistics</h2>
+                            <p>Distribution across {{ total_requests }} total blood request{{ total_requests|pluralize }}</p>
+                        </div>
+                        <a href="{% url 'request_management' %}" class="analytics-card-link">Manage Requests →</a>
+                    </div>
+
+                    <div class="bar-chart-list">
+                        {% for item in request_status_stats %}
+                        <div class="bar-chart-row">
+                            <span class="bar-chart-label">{{ item.label }}</span>
+                            <div class="bar-chart-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                                aria-valuenow="{{ item.percentage }}" aria-label="{{ item.label }} requests">
+                                <span class="bar-chart-fill
+                                    {% if item.value == 'FULFILLED' or item.value == 'APPROVED' %}green
+                                    {% elif item.value == 'PENDING' or item.value == 'UNDER_REVIEW' %}orange
+                                    {% else %}navy{% endif %}"
+                                    style="width: {{ item.percentage }}%"></span>
+                            </div>
+                            <span class="bar-chart-value">{{ item.count }} ({{ item.percentage }}%)</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
             </section>
 
+            <!-- Recent Activity Tables -->
+            <section class="dashboard-split-grid">
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Recently Registered Donors</h2>
+                            <p>Latest donor profiles joined on LifeLink</p>
+                        </div>
+                        <a href="{% url 'donor_management' %}" class="analytics-card-link">View All Donors →</a>
+                    </div>
+
+                    <div class="hospital-table-wrapper">
+                        <table class="hospital-table">
+                            <thead>
+                                <tr>
+                                    <th>Donor</th>
+                                    <th>Blood Group</th>
+                                    <th>Location</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for donor in recent_donors %}
+                                <tr class="clickable-row" data-href="{% url 'donor_details' donor.id %}" tabindex="0"
+                                    role="link" aria-label="View donor {{ donor.user.username }}">
+                                    <td><strong>{{ donor.user.get_full_name|default:donor.user.username }}</strong></td>
+                                    <td><span class="pill-badge red">{{ donor.blood_group }}</span></td>
+                                    <td>{{ donor.city }}, {{ donor.district }}</td>
+                                    <td>
+                                        {% if donor.is_available %}
+                                        <span class="pill-badge green">Available</span>
+                                        {% else %}
+                                        <span class="pill-badge gray">Unavailable</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="empty-table">No donors registered yet.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Recent Blood Requests</h2>
+                            <p>Latest incoming patient and hospital requests</p>
+                        </div>
+                        <a href="{% url 'request_management' %}" class="analytics-card-link">View All Requests →</a>
+                    </div>
+
+                    <div class="hospital-table-wrapper">
+                        <table class="hospital-table">
+                            <thead>
+                                <tr>
+                                    <th>Request ID</th>
+                                    <th>Blood</th>
+                                    <th>Units</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for req in recent_requests %}
+                                <tr class="clickable-row" data-href="{% url 'request_detail' req.id %}" tabindex="0"
+                                    role="link" aria-label="View request {{ req.request_number }}">
+                                    <td><span class="mono-code">{{ req.request_number }}</span></td>
+                                    <td><span class="pill-badge red">{{ req.blood_group }}</span></td>
+                                    <td>{{ req.units_required }}</td>
+                                    <td>
+                                        <span class="pill-badge
+                                            {% if req.priority == 'EMERGENCY' %}red
+                                            {% elif req.priority == 'URGENT' %}orange
+                                            {% else %}blue{% endif %}">
+                                            {{ req.get_priority_display }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="pill-badge
+                                            {% if req.status == 'FULFILLED' or req.status == 'APPROVED' %}green
+                                            {% elif req.status == 'REJECTED' or req.status == 'CANCELLED' %}red
+                                            {% else %}orange{% endif %}">
+                                            {{ req.get_status_display }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="5" class="empty-table">No blood requests recorded yet.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            </section>
         </main>
-
     </div>
 
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
 </body>
 
 </html>

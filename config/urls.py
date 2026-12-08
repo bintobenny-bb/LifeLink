@@ -18,8 +18,11 @@ urlpatterns = [
     path("lifelink-admin/hospitals/<int:hospital_id>/",
          views.hospital_details, name="hospital_details"),
     path("lifelink-admin/users/", views.user_management, name="user_management"),
+    path("lifelink-admin/users/add/", views.user_add, name="user_add"),
     path(
         "lifelink-admin/users/<int:user_id>/", views.user_details, name="user_details"),
+    path("lifelink-admin/users/<int:user_id>/edit/", views.user_edit, name="user_edit"),
+    path("lifelink-admin/users/<int:user_id>/delete/", views.user_delete, name="user_delete"),
     path("lifelink-admin/users/<int:user_id>/toggle-status/",
          views.toggle_user_status, name="toggle_user_status"),
     path("lifelink-admin/donors/", views.donor_management, name="donor_management"),
@@ -47,5 +50,125 @@ urlpatterns = [
         "lifelink-admin/patients/<int:patient_id>/",
         views.patient_details,
         name="patient_details",
+    ),
+    path(
+        "lifelink-admin/inventory/",
+        views.inventory_management,
+        name="inventory_management",
+    ),
+    path(
+        "lifelink-admin/inventory/add/",
+        views.inventory_add,
+        name="inventory_add",
+    ),
+    path(
+        "lifelink-admin/inventory/<int:inventory_id>/",
+        views.inventory_detail,
+        name="inventory_detail",
+    ),
+    path(
+        "lifelink-admin/inventory/<int:inventory_id>/edit/",
+        views.inventory_edit,
+        name="inventory_edit",
+    ),
+    path(
+        "lifelink-admin/inventory/<int:inventory_id>/delete/",
+        views.inventory_delete,
+        name="inventory_delete",
+    ),
+    path(
+        "lifelink-admin/inventory/<int:inventory_id>/testing-status/",
+        views.update_inventory_testing_status,
+        name="update_inventory_testing_status",
+    ),
+    path(
+        "lifelink-admin/inventory/export/",
+        views.inventory_export,
+        name="inventory_export",
+    ),
+    path(
+        "lifelink-admin/inventory/<int:inventory_id>/inventory-status/",
+        views.update_inventory_status,
+        name="update_inventory_status",
+    ),
+    path(
+        "lifelink-admin/requests/",
+        views.request_management,
+        name="request_management",
+    ),
+    path(
+        "lifelink-admin/requests/add/",
+        views.request_add,
+        name="request_add",
+    ),
+    path(
+        "lifelink-admin/requests/export/",
+        views.request_export,
+        name="request_export",
+    ),
+    path(
+        "lifelink-admin/requests/<int:request_id>/",
+        views.request_detail,
+        name="request_detail",
+    ),
+    path(
+        "lifelink-admin/requests/<int:request_id>/edit/",
+        views.request_edit,
+        name="request_edit",
+    ),
+    path(
+        "lifelink-admin/requests/<int:request_id>/delete/",
+        views.request_delete,
+        name="request_delete",
+    ),
+    path(
+        "lifelink-admin/requests/<int:request_id>/status/",
+        views.update_request_status,
+        name="update_request_status",
+    ),
+    path(
+        "lifelink-admin/notifications/",
+        views.notification_management,
+        name="notification_management",
+    ),
+    path(
+        "lifelink-admin/notifications/add/",
+        views.notification_add,
+        name="notification_add",
+    ),
+    path(
+        "lifelink-admin/notifications/mark-all-read/",
+        views.notification_mark_all_read,
+        name="notification_mark_all_read",
+    ),
+    path(
+        "lifelink-admin/notifications/<int:notification_id>/",
+        views.notification_detail,
+        name="notification_detail",
+    ),
+    path(
+        "lifelink-admin/notifications/<int:notification_id>/edit/",
+        views.notification_edit,
+        name="notification_edit",
+    ),
+    path(
+        "lifelink-admin/notifications/<int:notification_id>/toggle-read/",
+        views.notification_toggle_read,
+        name="notification_toggle_read",
+    ),
+    path(
+        "lifelink-admin/notifications/<int:notification_id>/delete/",
+        views.notification_delete,
+        name="notification_delete",
+    ),
+    path(
+        "lifelink-admin/reports/",
+        views.reports_analytics,
+        name="reports_analytics",
+    ),
+    path(
+        "lifelink-admin/settings/",
+        views.admin_settings,
+        name="admin_settings",
     ),
 ]

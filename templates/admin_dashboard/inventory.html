@@ -1,0 +1,364 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Blood Inventory Management</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/inventory-management.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="inventory" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Blood Inventory Management</h1>
+                    <p>Monitor blood stock across verified hospitals and manage batch status.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="inventory-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="inventory-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <!-- Inventory Overview -->
+            <section class="inventory-stats-grid" aria-label="Inventory overview">
+                <a href="{% url 'inventory_management' %}"
+                    class="stat-card stat-card-link{% if not selected_scope and not selected_inventory_status and not selected_testing_status %} is-selected{% endif %}"
+                    {% if not selected_scope and not selected_inventory_status and not selected_testing_status %}aria-current="page"{% endif %}>
+                    <div class="stat-icon blue"><i class="fa-solid fa-cubes-stacked"></i></div>
+                    <div>
+                        <p>Total Inventory Records</p>
+                        <h2>{{ total_records }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'inventory_management' %}?scope=available"
+                    class="stat-card stat-card-link{% if selected_scope == 'available' %} is-selected{% endif %}"
+                    {% if selected_scope == 'available' %}aria-current="page"{% endif %}>
+                    <div class="stat-icon green"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Total Available Units</p>
+                        <h2>{{ available_units }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'inventory_management' %}?testing_status=PENDING"
+                    class="stat-card stat-card-link{% if selected_testing_status == 'PENDING' %} is-selected{% endif %}"
+                    {% if selected_testing_status == 'PENDING' %}aria-current="page"{% endif %}>
+                    <div class="stat-icon purple"><i class="fa-solid fa-flask"></i></div>
+                    <div>
+                        <p>Testing Pending</p>
+                        <h2>{{ testing_pending_count }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'inventory_management' %}?inventory_status=QUARANTINED"
+                    class="stat-card stat-card-link{% if selected_inventory_status == 'QUARANTINED' %} is-selected{% endif %}"
+                    {% if selected_inventory_status == 'QUARANTINED' %}aria-current="page"{% endif %}>
+                    <div class="stat-icon orange"><i class="fa-solid fa-shield-virus"></i></div>
+                    <div>
+                        <p>Quarantined Units</p>
+                        <h2>{{ quarantined_units }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'inventory_management' %}?scope=expired"
+                    class="stat-card stat-card-link{% if selected_scope == 'expired' %} is-selected{% endif %}"
+                    {% if selected_scope == 'expired' %}aria-current="page"{% endif %}>
+                    <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <p>Expired Inventory</p>
+                        <h2>{{ expired_count }}</h2>
+                    </div>
+                </a>
+            </section>
+
+            <!-- Blood Inventory Table Card -->
+            <section class="hospital-management-card inventory-list-card">
+                <div class="management-header">
+                    <div>
+                        <h2>Blood Inventory Records</h2>
+                        <p>Search batches, filter stock status, and manage blood bank inventory.</p>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <a href="{% url 'inventory_export' %}{% if pagination_query %}?{{ pagination_query }}{% endif %}"
+                            class="inventory-secondary-btn">
+                            <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV
+                        </a>
+                        <a href="{% url 'inventory_add' %}" class="inventory-primary-btn">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Inventory
+                        </a>
+                    </div>
+                </div>
+
+                <form method="GET" class="hospital-search inventory-search">
+                    {% if selected_scope %}
+                    <input type="hidden" name="scope" value="{{ selected_scope }}">
+                    {% endif %}
+
+                    <label class="search-input">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" name="q" value="{{ search_query }}"
+                            placeholder="Search batch number or hospital name..."
+                            aria-label="Search blood inventory">
+                    </label>
+
+                    <select name="blood_group" aria-label="Filter by blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="component" aria-label="Filter by component">
+                        <option value="">All components</option>
+                        {% for value, label in component_choices %}
+                        <option value="{{ value }}" {% if selected_component == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="hospital" aria-label="Filter by hospital">
+                        <option value="">All hospitals</option>
+                        {% for hospital in hospital_choices %}
+                        <option value="{{ hospital.id }}" {% if selected_hospital == hospital.id|stringformat:"s" %}selected{% endif %}>
+                            {{ hospital.hospital_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="testing_status" aria-label="Filter by testing status">
+                        <option value="">All testing statuses</option>
+                        {% for value, label in testing_status_choices %}
+                        <option value="{{ value }}" {% if selected_testing_status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="inventory_status" aria-label="Filter by inventory status">
+                        <option value="">All inventory statuses</option>
+                        {% for value, label in inventory_status_choices %}
+                        <option value="{{ value }}" {% if selected_inventory_status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="sort" aria-label="Sort inventory">
+                        <option value="expiry_asc" {% if selected_sort == "expiry_asc" %}selected{% endif %}>
+                            Expiry: Soonest first
+                        </option>
+                        <option value="expiry_desc" {% if selected_sort == "expiry_desc" %}selected{% endif %}>
+                            Expiry: Latest first
+                        </option>
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>
+                            Added: Newest first
+                        </option>
+                        <option value="units_desc" {% if selected_sort == "units_desc" %}selected{% endif %}>
+                            Units: High to Low
+                        </option>
+                        <option value="units_asc" {% if selected_sort == "units_asc" %}selected{% endif %}>
+                            Units: Low to High
+                        </option>
+                        <option value="hospital_asc" {% if selected_sort == "hospital_asc" %}selected{% endif %}>
+                            Hospital: A-Z
+                        </option>
+                    </select>
+
+                    <select name="per_page" aria-label="Records per page">
+                        {% for size in page_size_choices %}
+                        <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>
+                            {{ size }} per page
+                        </option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit" class="search-button">Apply</button>
+                    <a href="{% url 'inventory_management' %}" class="inventory-secondary-btn">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Clear Filters
+                    </a>
+                </form>
+
+                <div class="inventory-results-summary" aria-live="polite">
+                    <strong>{{ filtered_count }} matching batch{{ filtered_count|pluralize:"es" }}</strong>
+                    {% if filtered_count %}
+                    <span>Showing {{ range_start }}-{{ range_end }} of {{ filtered_count }}</span>
+                    {% endif %}
+                </div>
+
+                <p class="inventory-table-note">
+                    <i class="fa-solid fa-shield-heart" aria-hidden="true"></i>
+                    Total Available Units include only verified hospitals with cleared testing, non-expired dates, and positive stock.
+                </p>
+
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table">
+                        <thead>
+                            <tr>
+                                <th>Batch Number</th>
+                                <th>Hospital</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units Available</th>
+                                <th>Collection Date</th>
+                                <th>Expiry Date</th>
+                                <th>Testing Status</th>
+                                <th>Inventory Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in inventory_items %}
+                            <tr class="inventory-row" data-href="{% url 'inventory_detail' item.id %}" tabindex="0"
+                                role="link" aria-label="View inventory batch {{ item.batch_number }}">
+                                <td>
+                                    <span class="inventory-batch">{{ item.batch_number }}</span>
+                                </td>
+                                <td>
+                                    <strong class="inventory-hospital-name">{{ item.hospital.hospital_name }}</strong>
+                                    <small class="inventory-subtext">
+                                        {{ item.hospital.get_verification_status_display }}
+                                        {% if item.storage_location %} · {{ item.storage_location }}{% endif %}
+                                    </small>
+                                </td>
+                                <td>
+                                    <span class="blood-group-badge">{{ item.get_blood_group_display }}</span>
+                                </td>
+                                <td>{{ item.get_component_display }}</td>
+                                <td>
+                                    <span class="inventory-units">{{ item.units_available }}</span>
+                                </td>
+                                <td>{{ item.collection_date|date:"d M Y" }}</td>
+                                <td>
+                                    <span>{{ item.expiry_date|date:"d M Y" }}</span>
+                                    {% if item.expiry_date <= today %}
+                                    <span class="expiry-expired">Expired</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="status-badge
+                                        {% if item.testing_status == 'CLEARED' %}cleared
+                                        {% elif item.testing_status == 'REACTIVE' %}reactive
+                                        {% else %}pending{% endif %}">
+                                        {{ item.get_testing_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="status-badge
+                                        {% if item.inventory_status == 'AVAILABLE' %}available
+                                        {% elif item.inventory_status == 'DISCARDED' %}discarded
+                                        {% else %}quarantined{% endif %}">
+                                        {{ item.get_inventory_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="inventory-row-actions">
+                                        <a href="{% url 'inventory_detail' item.id %}" class="inventory-action-link"
+                                            aria-label="View {{ item.batch_number }}">
+                                            <i class="fa-solid fa-eye" aria-hidden="true"></i> View
+                                        </a>
+                                        <a href="{% url 'inventory_edit' item.id %}" class="inventory-action-link"
+                                            aria-label="Edit {{ item.batch_number }}">
+                                            <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit
+                                        </a>
+                                        <form method="POST" action="{% url 'inventory_delete' item.id %}"
+                                            class="confirm-action"
+                                            data-confirm-title="Delete inventory batch?"
+                                            data-confirm-message="Are you sure you want to permanently delete batch {{ item.batch_number }}?"
+                                            data-confirm-label="Delete Batch"
+                                            data-confirm-tone="negative">
+                                            {% csrf_token %}
+                                            <button type="submit" class="inventory-action-delete"
+                                                aria-label="Delete {{ item.batch_number }}">
+                                                <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="10" class="inventory-empty-cell">
+                                    <div class="inventory-empty-state">
+                                        <span class="inventory-empty-icon">
+                                            <i class="fa-solid fa-droplet" aria-hidden="true"></i>
+                                        </span>
+                                        {% if total_records %}
+                                        <h3>No matching inventory batches</h3>
+                                        <p>Try adjusting your search or filter selections.</p>
+                                        <a href="{% url 'inventory_management' %}" class="inventory-secondary-btn">
+                                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Clear Filters
+                                        </a>
+                                        {% else %}
+                                        <h3>No blood inventory records yet</h3>
+                                        <p>Add a blood inventory batch from a verified hospital to begin tracking stock.</p>
+                                        <a href="{% url 'inventory_add' %}" class="inventory-primary-btn">
+                                            <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Inventory
+                                        </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="inventory-pagination" aria-label="Inventory list pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    <div>
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}" rel="prev">
+                            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous
+                        </a>
+                        {% else %}
+                        <span class="disabled"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Previous</span>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}" rel="next">
+                            Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        {% else %}
+                        <span class="disabled">Next <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+
+    {% include "admin_dashboard/_confirm_dialog.html" %}
+    <script src="{% static 'js/admin-dashboard.js' %}" defer></script>
+</body>
+
+</html>

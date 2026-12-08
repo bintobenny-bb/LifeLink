@@ -1,0 +1,16 @@
+{# Shared confirmation dialog used by the admin dashboard pages. #}
+<dialog class="verification-dialog" id="adminConfirmDialog" aria-labelledby="adminDialogTitle"
+    aria-describedby="adminDialogMessage">
+    <div class="confirmation-content">
+        <div class="confirmation-icon" id="adminDialogIcon">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        </div>
+        <h2 id="adminDialogTitle">Confirm action</h2>
+        <p id="adminDialogMessage">Please confirm this action.</p>
+        <div class="confirmation-actions">
+            <button type="button" class="confirmation-button confirmation-cancel" id="adminCancelButton">Cancel</button>
+            <button type="button" class="confirmation-button confirmation-submit"
+                id="adminConfirmButton">Confirm</button>
+        </div>
+    </div>
+</dialog>

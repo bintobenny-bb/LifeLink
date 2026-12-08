@@ -106,6 +106,18 @@ class DonorManagementTests(TestCase):
         self.assertEqual(distribution["O+"], (2, 67))
         self.assertEqual(distribution["A-"], (1, 33))
 
+    def test_donor_stat_cards_link_to_all_and_each_availability_filter(self):
+        response = self.client.get(reverse("donor_management"))
+        management_url = reverse("donor_management")
+
+        for href in (
+            management_url,
+            f"{management_url}?availability=available",
+            f"{management_url}?availability=unavailable",
+        ):
+            with self.subTest(href=href):
+                self.assertContains(response, f'href="{href}"')
+
     def test_search_matches_email_phone_and_location(self):
         donor = self.create_donor(
             "field-search",
@@ -294,3 +306,42 @@ class DonorManagementTests(TestCase):
                 self.client.force_login(user)
                 response = self.client.get(reverse("donor_management"))
                 self.assertRedirects(response, reverse("home"))
+
+
+class DonorAvailabilityFieldTests(TestCase):
+    def test_availability_update_refreshes_profile_updated_at(self):
+        admin = User.objects.create_user(
+            username="avail-admin",
+            email="avail-admin@example.com",
+            password="test-password",
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+        donor_user = User.objects.create_user(
+            username="avail-donor",
+            email="avail-donor@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        donor = DonorProfile.objects.create(
+            user=donor_user,
+            date_of_birth=date(1990, 1, 1),
+            gender=DonorProfile.Gender.OTHER,
+            blood_group=DonorProfile.BloodGroup.O_POSITIVE,
+            address="10 Example Street",
+            city="Northfield",
+            district="North",
+            state="Example State",
+            postal_code="12345",
+        )
+        original_updated_at = donor.updated_at
+
+        self.client.force_login(admin)
+        self.client.post(
+            reverse("update_donor_availability", args=[donor.id]),
+            {"availability": "available"},
+        )
+
+        donor.refresh_from_db()
+        self.assertTrue(donor.is_available)
+        self.assertGreater(donor.updated_at, original_updated_at)
