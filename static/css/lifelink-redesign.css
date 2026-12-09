@@ -60,11 +60,13 @@ html[data-theme="dark"] .ll-navbar {
     color: var(--teal) !important;
 }
 
-.ll-nav-actions {
+.ll-nav-actions,
+.nav-actions {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    gap: 0.65rem;
+    flex-wrap: wrap !important;
+    max-width: 100%;
 }
 
 .ll-btn-primary,
@@ -550,8 +552,10 @@ html[data-theme="dark"] .ll-icon-box.is-navy { background: rgba(148, 163, 184, 0
     flex-wrap: wrap;
 }
 
-.ll-footer {
+.ll-footer,
+.footer {
     background: var(--surface) !important;
+    color: var(--text) !important;
     border-top: 1px solid var(--border);
     padding: 2.5rem 5% !important;
 }
@@ -836,10 +840,16 @@ html[data-theme="dark"] .hospital-alert-row {
 
 /* ---------- 6. RESPONSIVE BREAKPOINTS ---------- */
 
+.ll-hero-grid > *,
+.ll-auth-split > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
 @media (max-width: 960px) {
     .ll-hero-grid,
     .ll-auth-split {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .ll-nav-links {
@@ -847,9 +857,102 @@ html[data-theme="dark"] .hospital-alert-row {
     }
 }
 
+@media (max-width: 768px) {
+    html,
+    body {
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+
+    .ll-navbar,
+    .navbar {
+        padding: 0.75rem 4% !important;
+        flex-wrap: wrap !important;
+        gap: 0.65rem !important;
+        height: auto !important;
+    }
+
+    .ll-nav-actions,
+    .nav-actions {
+        width: 100% !important;
+        justify-content: flex-start !important;
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+    }
+}
+
 @media (max-width: 600px) {
+    html,
+    body,
+    main,
+    section {
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+        box-sizing: border-box !important;
+    }
+
+    .ll-navbar,
+    .navbar {
+        padding: 0.75rem 14px !important;
+        max-width: 100vw !important;
+    }
+
     .ll-hero {
-        padding: 2.5rem 5% 2.5rem;
+        padding: 1.5rem 14px 2rem !important;
+    }
+
+    .ll-hero-grid {
+        gap: 1.5rem !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .ll-hero-copy,
+    .ll-hero-visual,
+    .ll-telemetry-card {
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    .ll-bar-row {
+        grid-template-columns: 1fr !important;
+        gap: 0.3rem !important;
+    }
+
+    .ll-telemetry-header {
+        flex-wrap: wrap;
+    }
+
+    .ll-status-pill {
+        white-space: normal;
+        max-width: 100%;
+        font-size: 0.68rem;
+        line-height: 1.35;
+        padding: 0.35rem 0.65rem;
+    }
+
+    .ll-hero-title {
+        font-size: 1.68rem;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+    }
+
+    .ll-hero-subtitle {
+        font-size: 0.94rem;
+        max-width: 100%;
+    }
+
+    .ll-hero-actions .ll-btn-lg {
+        width: 100%;
+    }
+
+    .ll-trust-strip {
+        gap: 0.65rem;
+    }
+
+    .ll-telemetry-card {
+        padding: 1.1rem;
     }
 
     .ll-telemetry-metrics {
@@ -857,6 +960,6 @@ html[data-theme="dark"] .hospital-alert-row {
     }
 
     .ll-cta-banner {
-        padding: 1.75rem 1.35rem;
+        padding: 1.75rem 1.25rem;
     }
 }
