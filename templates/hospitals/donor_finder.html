@@ -1,0 +1,188 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nearby Donor Finder | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="donor_finder" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Nearby Consent-Verified Donor Finder</h1>
+                    <p>Search available donors by blood group, compatibility, and area for {{ hospital.hospital_name }}.</p>
+                </div>
+                <a href="{% url 'hospital_donor_alerts' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-tower-broadcast"></i> Sent Donor Alerts
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="hospital-alert-row is-warning" role="note" style="margin-bottom: 1rem;">
+                    <div>
+                        <strong>Medical Screening &amp; Privacy Notice</strong>
+                        <small>{{ screening_disclaimer }} Exact residential addresses and raw donor coordinates are never exposed.</small>
+                    </div>
+                </div>
+
+                {% if linked_request %}
+                <div class="hospital-stock-callout is-sufficient" style="margin-bottom: 1rem;">
+                    <div>
+                        <strong>Searching for Request {{ linked_request.request_number }}</strong>
+                        <small>{{ linked_request.get_blood_group_display }} {{ linked_request.get_component_display }} ({{ linked_request.units_required }} unit{{ linked_request.units_required|pluralize }}, {{ linked_request.get_priority_display }})</small>
+                    </div>
+                    <a href="{% url 'hospital_request_detail' linked_request.id %}" class="portal-secondary-btn">Back to Request</a>
+                </div>
+                {% endif %}
+
+                <form method="GET" class="portal-filter-form">
+                    {% if linked_request %}
+                    <input type="hidden" name="request_id" value="{{ linked_request.id }}">
+                    {% endif %}
+                    <input type="search" name="q" value="{{ location_query }}" placeholder="City, district, or state..." aria-label="Filter by city district or state">
+
+                    <select name="blood_group" aria-label="Filter by blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <input type="number" name="max_km" value="{{ max_km }}" min="1" step="1" placeholder="Max distance (km)" aria-label="Maximum distance in kilometers">
+
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:600;color:var(--navy);">
+                        <input type="checkbox" name="compatible" value="1" {% if include_compatible %}checked{% endif %}>
+                        Include compatible groups
+                    </label>
+
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:600;color:var(--navy);">
+                        <input type="checkbox" name="include_ineligible" value="1" {% if include_ineligible %}checked{% endif %}>
+                        Include deferred intervals
+                    </label>
+
+                    <button type="submit" class="portal-primary-btn">Find Donors</button>
+                    <a href="{% url 'hospital_donor_finder' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                <p style="color:var(--muted);font-size:0.86rem;margin-bottom:0.8rem;">
+                    Showing <strong>{{ total_matches }}</strong> available matching donor{{ total_matches|pluralize }}.
+                </p>
+
+                {% if donors_list %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Blood Group</th>
+                                <th>Area &amp; Distance</th>
+                                <th>Preliminary Guidance</th>
+                                <th>Consent &amp; Contact</th>
+                                <th>Emergency Alert Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in donors_list %}
+                            <tr>
+                                <td><strong>{{ item.display_name }}</strong></td>
+                                <td><span class="pill-badge red">{{ item.blood_group_label }}</span></td>
+                                <td>
+                                    <strong>{{ item.area_label }}</strong>
+                                    <small style="display:block;color:var(--muted);">
+                                        {% if item.distance_km is not None %}
+                                        {{ item.distance_km }} km away (location consent enabled)
+                                        {% elif not item.location_shared %}
+                                        Location sharing disabled by donor
+                                        {% else %}
+                                        Coordinates unavailable
+                                        {% endif %}
+                                    </small>
+                                </td>
+                                <td>
+                                    <span class="pill-badge {% if item.preliminary_eligible %}green{% else %}orange{% endif %}">
+                                        {{ item.eligibility_label }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if item.contact_shared %}
+                                    <div><strong>{{ item.phone_number|default:"No phone" }}</strong></div>
+                                    <small style="color:var(--muted);">{{ item.email }}</small>
+                                    {% else %}
+                                    <span class="pill-badge gray">Contact Consent Not Granted</span>
+                                    <small style="display:block;color:var(--muted);">Send in-app alert to request response</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if item.on_cooldown %}
+                                    <span class="pill-badge orange">Alerted Recently (Cooldown Active)</span>
+                                    {% else %}
+                                    <form method="POST" action="{% url 'hospital_send_donor_alert' item.donor.id %}" style="display:grid;gap:6px;min-width:220px;margin:0;">
+                                        {% csrf_token %}
+                                        {% if open_requests %}
+                                        <select name="blood_request_id" class="hospital-inline-select" aria-label="Link blood request">
+                                            <option value="">General emergency alert</option>
+                                            {% for req in open_requests %}
+                                            <option value="{{ req.id }}" {% if linked_request and linked_request.id == req.id %}selected{% endif %}>
+                                                {{ req.request_number }} ({{ req.get_blood_group_display }})
+                                            </option>
+                                            {% endfor %}
+                                        </select>
+                                        {% endif %}
+                                        <input type="text" name="message" placeholder="Urgent need details..."
+                                            style="padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:8px;font-size:0.84rem;">
+                                        <button type="submit" class="portal-primary-btn">
+                                            <i class="fa-solid fa-bell"></i> Send Alert
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="portal-pagination" aria-label="Donor finder pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ total_matches }} total)</span>
+                    <div style="display:flex;gap:8px;">
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}">Previous</a>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}">Next</a>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+                {% else %}
+                <p class="portal-empty">No available donors match your filters.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

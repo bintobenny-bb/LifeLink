@@ -1,0 +1,268 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | AI Demand &amp; Shortage Insights</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="ai_insights" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>AI Demand Analytics &amp; Shortage Forecasting</h1>
+                    <p>Statistical baseline demand forecasting evaluated from recorded LifeLink requests and live inventory.</p>
+                </div>
+
+                <div style="display:flex;gap:10px;align-items:center;">
+                    <form method="POST" action="{% url 'ai_insights_notify' %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="primary-btn">
+                            <i class="fa-solid fa-bell"></i> Send Shortage Alert to Admins
+                        </button>
+                    </form>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="table-card" style="margin-bottom: 20px; border-left: 4px solid #17212f;">
+                <div class="card-header">
+                    <div>
+                        <h3>Model Evaluation &amp; Transparency</h3>
+                        <p>{{ insights.evaluation.summary }}</p>
+                    </div>
+                    <span class="badge">{{ insights.evaluation.reliability_label }}</span>
+                </div>
+                <p style="margin:0;color:#475569;font-size:13px;">
+                    <strong>Advisory Disclaimer:</strong> {{ insights.disclaimer }}
+                </p>
+            </section>
+
+            <section class="module-stats-grid four-cols" aria-label="Forecast overview metrics">
+                <div class="stat-card">
+                    <div class="stat-icon blue"><i class="fa-solid fa-chart-line"></i></div>
+                    <div>
+                        <p>Requests Analyzed</p>
+                        <h2>{{ insights.total_requests_analyzed }}</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon teal"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Historical Units Demanded</p>
+                        <h2>{{ insights.total_units_analyzed }}</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <p>Groups At Shortage Risk</p>
+                        <h2>{{ insights.shortage_alerts|length }}</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon orange"><i class="fa-solid fa-hospital"></i></div>
+                    <div>
+                        <p>Low-Stock Verified Hospitals</p>
+                        <h2>{{ insights.low_stock_hospitals|length }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="table-card" style="margin-bottom: 24px;">
+                <div class="card-header">
+                    <div>
+                        <h3>Blood Group Forecast, Shortage Risk &amp; Replenishment</h3>
+                        <p>Compares weighted historical monthly forecasts against current cleared unreserved stock and 7-day expiries</p>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Blood Group</th>
+                                <th>Prior / Recent 30d</th>
+                                <th>Trend</th>
+                                <th>Predicted Demand</th>
+                                <th>Current Free Stock</th>
+                                <th>Expiring (7d)</th>
+                                <th>Shortage Risk</th>
+                                <th>Recommended Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in insights.blood_group_forecasts %}
+                            <tr>
+                                <td><strong>{{ row.label }} ({{ row.blood_group }})</strong></td>
+                                <td>{{ row.prior_30d_units }}u &rarr; {{ row.recent_30d_units }}u</td>
+                                <td>{{ row.trend_label }}</td>
+                                <td><strong>{{ row.predicted_demand }} u</strong></td>
+                                <td>{{ row.current_stock }} u</td>
+                                <td>{{ row.expiring_7d_units }} u</td>
+                                <td>
+                                    <span class="badge">{{ row.shortage_risk_label }}</span>
+                                </td>
+                                <td>{{ row.recommendation }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="dashboard-split-grid" style="margin-bottom: 24px;">
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Monthly Demand Statistics</h2>
+                            <p>Historical request counts and required units per calendar month</p>
+                        </div>
+                    </div>
+
+                    {% if insights.monthly_demand %}
+                    <div class="hospital-table-wrapper">
+                        <table class="hospital-table">
+                            <thead>
+                                <tr>
+                                    <th>Month</th>
+                                    <th>Requests</th>
+                                    <th>Units Demanded</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in insights.monthly_demand %}
+                                <tr>
+                                    <td><strong>{{ m.month_key }}</strong></td>
+                                    <td>{{ m.requests }}</td>
+                                    <td>{{ m.units }} u</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="empty-msg">No historical requests recorded yet to compute monthly trends.</p>
+                    {% endif %}
+                </article>
+
+                <article class="analytics-card">
+                    <div class="analytics-card-header">
+                        <div>
+                            <h2>Seasonal &amp; Component Demand</h2>
+                            <p>Demand distribution across regional seasons and blood components</p>
+                        </div>
+                    </div>
+
+                    <div class="hospital-table-wrapper" style="margin-bottom: 16px;">
+                        <table class="hospital-table">
+                            <thead>
+                                <tr>
+                                    <th>Season</th>
+                                    <th>Requests</th>
+                                    <th>Units (% Share)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for s in insights.seasonal_demand %}
+                                <tr>
+                                    <td><strong>{{ s.label }}</strong></td>
+                                    <td>{{ s.requests }}</td>
+                                    <td>{{ s.units }} u ({{ s.share_pct }}%)</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="hospital-table-wrapper">
+                        <table class="hospital-table">
+                            <thead>
+                                <tr>
+                                    <th>Component</th>
+                                    <th>Requests</th>
+                                    <th>Units (% Share)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for c in insights.component_demand %}
+                                <tr>
+                                    <td><strong>{{ c.label }}</strong></td>
+                                    <td>{{ c.requests }}</td>
+                                    <td>{{ c.units }} u ({{ c.share_pct }}%)</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            </section>
+
+            <section class="table-card">
+                <div class="card-header">
+                    <div>
+                        <h3>Hospital Demand Trends &amp; Low-Stock Monitoring</h3>
+                        <p>Verified hospitals ranked by historical request demand alongside unreserved stock</p>
+                    </div>
+                </div>
+
+                {% if insights.hospital_trends %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Hospital</th>
+                                <th>District</th>
+                                <th>Requests</th>
+                                <th>Units Requested</th>
+                                <th>Available Free Stock</th>
+                                <th>Stock Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in insights.hospital_trends %}
+                            <tr>
+                                <td><strong>{{ item.hospital.hospital_name }}</strong></td>
+                                <td>{{ item.hospital.district }}</td>
+                                <td>{{ item.requests_count }}</td>
+                                <td>{{ item.units_requested }} u</td>
+                                <td>{{ item.available_units }} u</td>
+                                <td>
+                                    <span class="badge">
+                                        {% if item.is_low_stock %}Low Stock{% else %}Adequate{% endif %}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">No verified hospitals recorded yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

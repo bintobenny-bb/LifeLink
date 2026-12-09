@@ -18,6 +18,7 @@
             {% csrf_token %}
 
             {% for field in form %}
+            {% if field.name != "latitude" and field.name != "longitude" %}
             <div class="form-group">
                 <label for="{{ field.id_for_label }}">{{ field.label }}</label>
 
@@ -31,11 +32,28 @@
                 <p class="errorlist">{{ error }}</p>
                 {% endfor %}
             </div>
+            {% endif %}
             {% endfor %}
 
             {% if form.non_field_errors %}
             <div class="errorlist">{{ form.non_field_errors }}</div>
             {% endif %}
+
+            <h3>Your Location (Optional)</h3>
+            <p class="helptext">Select your area on the map to help sort nearby verified hospitals.</p>
+
+            <div id="patient-map" style="height: 280px; width: 100%; border-radius: 10px; margin: 12px 0;"></div>
+
+            <button type="button" id="patient-location-btn" class="auth-submit" style="margin-bottom: 10px; background: #17212f;">
+                Use My Current Location
+            </button>
+
+            <p id="patient-location-status" class="helptext" style="margin-bottom: 16px;">
+                Click the map or use your current location (optional).
+            </p>
+
+            {{ form.latitude }}
+            {{ form.longitude }}
 
             <button type="submit" class="auth-submit">
                 Submit Patient Profile
@@ -49,5 +67,64 @@
     </div>
 
 </section>
+
+<link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet" />
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        if (typeof maplibregl === "undefined") return;
+        const map = new maplibregl.Map({
+            container: "patient-map",
+            style: "https://tiles.openfreemap.org/styles/liberty",
+            center: [76.2711, 10.8505],
+            zoom: 7,
+        });
+        map.addControl(new maplibregl.NavigationControl(), "top-left");
+
+        const latInput = document.getElementById("id_latitude");
+        const lngInput = document.getElementById("id_longitude");
+        const status = document.getElementById("patient-location-status");
+        let marker = null;
+
+        function setLocation(lat, lng) {
+            if (!marker) {
+                marker = new maplibregl.Marker({ draggable: true, color: "#d62839" })
+                    .setLngLat([lng, lat])
+                    .addTo(map);
+                marker.on("dragend", function () {
+                    const pos = marker.getLngLat();
+                    setLocation(pos.lat, pos.lng);
+                });
+            } else {
+                marker.setLngLat([lng, lat]);
+            }
+            latInput.value = lat.toFixed(6);
+            lngInput.value = lng.toFixed(6);
+            status.textContent = "Location selected: " + lat.toFixed(6) + ", " + lng.toFixed(6);
+        }
+
+        map.on("click", function (event) {
+            setLocation(event.lngLat.lat, event.lngLat.lng);
+        });
+
+        document.getElementById("patient-location-btn").addEventListener("click", function () {
+            if (!navigator.geolocation) {
+                status.textContent = "Geolocation is not supported by your browser.";
+                return;
+            }
+            status.textContent = "Detecting your current location...";
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 14 });
+                    setLocation(pos.coords.latitude, pos.coords.longitude);
+                },
+                function () {
+                    status.textContent = "Unable to access location. Please select manually on the map.";
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        });
+    });
+</script>
 
 {% endblock %}

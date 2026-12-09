@@ -1,0 +1,397 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request {{ blood_request.request_number }} | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="requests" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Request <span class="mono-code">{{ blood_request.request_number }}</span></h1>
+                    <p>Review patient clinical request details and update hospital response status.</p>
+                </div>
+                <a href="{% url 'hospital_request_list' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-arrow-left"></i> Back to Assigned Requests
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Blood Requirement &amp; Patient Summary</h2>
+                            <p>Submitted {{ blood_request.created_at|date:"d M Y, h:i A" }}</p>
+                        </div>
+                        <span class="pill-badge
+                            {% if blood_request.status == 'FULFILLED' or blood_request.status == 'APPROVED' %}green
+                            {% elif blood_request.status == 'REJECTED' or blood_request.status == 'CANCELLED' %}red
+                            {% elif blood_request.status == 'UNDER_REVIEW' or blood_request.status == 'PARTIALLY_FULFILLED' %}purple
+                            {% else %}orange{% endif %}">
+                            {{ blood_request.get_status_display }}
+                        </span>
+                    </div>
+
+                    <div class="portal-profile-grid">
+                        <div class="portal-kv">
+                            <span>Request ID</span>
+                            <strong class="mono-code">{{ blood_request.request_number }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Patient</span>
+                            <strong>{{ blood_request.patient.user.get_full_name|default:blood_request.patient.user.username }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Blood Group</span>
+                            <strong>{{ blood_request.get_blood_group_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Component</span>
+                            <strong>{{ blood_request.get_component_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Units Required</span>
+                            <strong>{{ blood_request.units_required }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Priority</span>
+                            <strong>{{ blood_request.get_priority_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Required By</span>
+                            <strong>{{ blood_request.required_by|date:"d M Y, h:i A" }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Emergency Contact</span>
+                            <strong>{{ blood_request.patient.emergency_contact_name }} ({{ blood_request.patient.emergency_contact_phone }})</strong>
+                        </div>
+                        <div class="portal-kv full">
+                            <span>Clinical Reason</span>
+                            <strong>{{ blood_request.reason|linebreaksbr }}</strong>
+                        </div>
+                        {% if blood_request.additional_info %}
+                        <div class="portal-kv full">
+                            <span>Additional Notes from Patient</span>
+                            <strong>{{ blood_request.additional_info|linebreaksbr }}</strong>
+                        </div>
+                        {% endif %}
+                    </div>
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Hospital Review &amp; Fulfillment Status</h2>
+                            <p>Available cleared stock check and workflow transition</p>
+                        </div>
+                    </div>
+
+                    <div class="hospital-stock-callout {% if matching_available_units >= blood_request.units_required %}is-sufficient{% else %}is-short{% endif %}">
+                        <div>
+                            <strong>Matching Available Stock at {{ hospital.hospital_name }}</strong>
+                            <small>
+                                Cleared, non-expired {{ blood_request.get_blood_group_display }} {{ blood_request.get_component_display }} units
+                            </small>
+                        </div>
+                        <span class="pill-badge {% if matching_available_units >= blood_request.units_required %}green{% else %}orange{% endif %}">
+                            {{ matching_available_units }} unit{{ matching_available_units|pluralize }}
+                        </span>
+                    </div>
+
+                    {% if is_terminal %}
+                    <div class="hospital-alert-row">
+                        <div>
+                            <strong>Workflow Completed ({{ blood_request.get_status_display }})</strong>
+                            <small>This blood request is in a terminal state and cannot be transitioned further.</small>
+                        </div>
+                    </div>
+                    {% if blood_request.admin_notes %}
+                    <div class="portal-kv full" style="margin-top: 1rem;">
+                        <span>Recorded Review Notes</span>
+                        <strong>{{ blood_request.admin_notes|linebreaksbr }}</strong>
+                    </div>
+                    {% endif %}
+                    {% else %}
+                    <form method="POST" action="{% url 'hospital_request_review' blood_request.id %}">
+                        {% csrf_token %}
+
+                        <div class="portal-field" style="margin-bottom: 1rem;">
+                            <label for="id_request_status">Update Request Status</label>
+                            <select id="id_request_status" name="status" required>
+                                {% for value, label in status_options %}
+                                <option value="{{ value }}" {% if blood_request.status == value %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="portal-field" style="margin-bottom: 1rem;">
+                            <label for="id_admin_notes">Hospital Review / Clinical Notes</label>
+                            <textarea id="id_admin_notes" name="admin_notes" class="hospital-notes-box"
+                                placeholder="Add preparation instructions, collection window, or reason for rejection...">{{ blood_request.admin_notes }}</textarea>
+                        </div>
+
+                        <div class="portal-form-actions">
+                            <button type="submit" class="portal-primary-btn">
+                                <i class="fa-solid fa-paper-plane"></i> Save Decision &amp; Notify Requester
+                            </button>
+                            <a href="{% url 'hospital_inventory_list' %}?blood_group={{ blood_request.blood_group }}&amp;component={{ blood_request.component }}&amp;scope=available" class="portal-secondary-btn">
+                                Inspect Matching Batches
+                            </a>
+                        </div>
+                    </form>
+                    {% endif %}
+                </article>
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Compatible Stock Reservation ({{ allocation_summary.covered_units }}/{{ blood_request.units_required }} units covered)</h2>
+                        <p>
+                            Reserved: <strong>{{ allocation_summary.reserved_units }}</strong> &middot;
+                            Issued: <strong>{{ allocation_summary.issued_units }}</strong> &middot;
+                            Remaining Unallocated: <strong>{{ allocation_summary.remaining_needed }}</strong>
+                        </p>
+                    </div>
+                    <a href="{% url 'hospital_donor_finder' %}?request_id={{ blood_request.id }}&amp;compatible=1" class="portal-secondary-btn">
+                        <i class="fa-solid fa-magnifying-glass-location"></i> Find &amp; Alert Nearby Donors
+                    </a>
+                </div>
+
+                <div class="hospital-alert-row is-warning" role="note" style="margin-bottom: 1rem;">
+                    <div>
+                        <strong>Clinical Compatibility Notice</strong>
+                        <small>{{ clinical_notice }}</small>
+                    </div>
+                </div>
+
+                {% if can_allocate %}
+                {% if compatible_batches %}
+                <form method="POST" action="{% url 'hospital_request_allocate' blood_request.id %}">
+                    {% csrf_token %}
+                    <div class="portal-table-wrap" style="margin-bottom: 1rem;">
+                        <table class="portal-table">
+                            <thead>
+                                <tr>
+                                    <th>Batch No.</th>
+                                    <th>Blood Group</th>
+                                    <th>Match</th>
+                                    <th>Free Units</th>
+                                    <th>Expiry Date</th>
+                                    <th>Storage</th>
+                                    <th>Units to Reserve</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for entry in compatible_batches %}
+                                <tr>
+                                    <td>
+                                        <a href="{% url 'hospital_inventory_detail' entry.batch.id %}" class="mono-code">
+                                            {{ entry.batch.batch_number }}
+                                        </a>
+                                    </td>
+                                    <td><span class="pill-badge red">{{ entry.batch.get_blood_group_display }}</span></td>
+                                    <td>
+                                        <span class="pill-badge {% if entry.match_tier == 'EXACT' %}green{% else %}blue{% endif %}">
+                                            {{ entry.match_tier|title }}
+                                        </span>
+                                    </td>
+                                    <td><strong>{{ entry.unreserved_units }}</strong></td>
+                                    <td>{{ entry.batch.expiry_date|date:"d M Y" }}</td>
+                                    <td>{{ entry.batch.storage_location|default:"-" }}</td>
+                                    <td>
+                                        {% if entry.already_reserved_for_request %}
+                                        <span class="pill-badge orange">Already Reserved</span>
+                                        {% else %}
+                                        <input type="number" name="batch_{{ entry.batch.id }}" min="0"
+                                            max="{{ entry.unreserved_units }}" value="0"
+                                            aria-label="Units to reserve from batch {{ entry.batch.batch_number }}"
+                                            style="width:88px;padding:0.35rem 0.5rem;border:1px solid var(--border);border-radius:8px;">
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="portal-form-grid" style="margin-bottom: 0.9rem;">
+                        <div class="portal-field">
+                            <label for="id_reservation_hours">Reservation Hold Window (Hours)</label>
+                            <input type="number" id="id_reservation_hours" name="reservation_hours" min="1" max="168" value="48">
+                        </div>
+                        <div class="portal-field">
+                            <label for="id_alloc_notes">Allocation / Compatibility Notes</label>
+                            <input type="text" id="id_alloc_notes" name="clinical_notes" placeholder="Optional crossmatch or hold notes...">
+                        </div>
+                    </div>
+
+                    <div class="portal-form-actions">
+                        <button type="submit" name="mode" value="manual" class="portal-primary-btn">
+                            <i class="fa-solid fa-lock"></i> Reserve Selected Batch Quantities
+                        </button>
+                        <button type="submit" name="mode" value="auto" class="portal-secondary-btn">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Reserve Compatible Units (FEFO)
+                        </button>
+                    </div>
+                </form>
+                {% else %}
+                <p class="portal-empty">No unreserved, cleared, component-compatible batches are available at {{ hospital.hospital_name }} right now.</p>
+                {% endif %}
+                {% else %}
+                <p class="portal-empty">No additional reservation is required for this request in its current state.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Allocated Batches &amp; Clinical Fulfillment</h2>
+                        <p>Record crossmatch verification and issue reserved units (deducts physical inventory only upon issue)</p>
+                    </div>
+                </div>
+
+                {% if allocations %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Batch No.</th>
+                                <th>Group</th>
+                                <th>Reserved</th>
+                                <th>Issued</th>
+                                <th>Status</th>
+                                <th>Hold Until</th>
+                                <th>Issue / Release Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for alloc in allocations %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'hospital_inventory_detail' alloc.inventory_batch.id %}" class="mono-code">
+                                        {{ alloc.inventory_batch.batch_number }}
+                                    </a>
+                                </td>
+                                <td><span class="pill-badge red">{{ alloc.inventory_batch.get_blood_group_display }}</span></td>
+                                <td><strong>{{ alloc.units_allocated }}</strong></td>
+                                <td><strong>{{ alloc.units_issued }}</strong></td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if alloc.status == 'ISSUED' %}green
+                                        {% elif alloc.status == 'RESERVED' %}blue
+                                        {% else %}gray{% endif %}">
+                                        {{ alloc.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>{{ alloc.reserved_until|date:"d M Y, h:i A"|default:"-" }}</td>
+                                <td>
+                                    {% if alloc.status == 'RESERVED' %}
+                                    <div style="display:grid;gap:0.5rem;">
+                                        <form method="POST" action="{% url 'hospital_allocation_issue' blood_request.id alloc.id %}" class="hospital-actions-inline" style="margin:0;">
+                                            {% csrf_token %}
+                                            <input type="number" name="units_to_issue" min="1" max="{{ alloc.units_allocated }}" value="{{ alloc.units_allocated }}"
+                                                aria-label="Units to issue from {{ alloc.inventory_batch.batch_number }}"
+                                                style="width:72px;padding:0.35rem 0.45rem;border:1px solid var(--border);border-radius:8px;">
+                                            <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:4px;">
+                                                <input type="checkbox" name="crossmatch_verified" value="1" required>
+                                                Crossmatch &amp; clinical auth verified
+                                            </label>
+                                            <button type="submit" class="hospital-success-btn">
+                                                <i class="fa-solid fa-syringe"></i> Issue Units
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="{% url 'hospital_allocation_release' blood_request.id alloc.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="portal-danger-btn">
+                                                <i class="fa-solid fa-rotate-left"></i> Release Hold
+                                            </button>
+                                        </form>
+                                    </div>
+                                    {% else %}
+                                    <small style="color:var(--muted);">
+                                        {% if alloc.status == 'ISSUED' %}
+                                        Issued {{ alloc.issued_at|date:"d M Y, h:i A" }} (Crossmatch verified)
+                                        {% elif alloc.released_at %}
+                                        Closed {{ alloc.released_at|date:"d M Y, h:i A" }}
+                                        {% endif %}
+                                    </small>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No inventory allocations recorded for this blood request yet.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Stock Adjustment Audit Trail</h2>
+                        <p>Every reservation, release, expiry, and physical stock deduction tied to {{ blood_request.request_number }}</p>
+                    </div>
+                </div>
+
+                {% if adjustment_logs %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Batch</th>
+                                <th>Action</th>
+                                <th>Available Change</th>
+                                <th>Reserved Change</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in adjustment_logs %}
+                            <tr>
+                                <td>{{ log.created_at|date:"d M Y, h:i A" }}</td>
+                                <td><span class="mono-code">{{ log.inventory_batch.batch_number }}</span></td>
+                                <td><span class="pill-badge blue">{{ log.get_action_type_display }}</span></td>
+                                <td>{{ log.available_before }} &rarr; {{ log.available_after }}</td>
+                                <td>{{ log.reserved_before }} &rarr; {{ log.reserved_after }}</td>
+                                <td>{{ log.notes|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No inventory adjustments recorded for this request yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

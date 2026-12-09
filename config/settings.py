@@ -48,6 +48,17 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SESSION_COOKIE_HTTPONLY = True
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 
 # Application definition
 
@@ -72,6 +83,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.locale.LocaleMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -91,6 +103,8 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'notifications.context_processors.unread_notifications',
+                'accounts.i18n.bilingual_ui',
             ],
         },
     },
@@ -151,10 +165,21 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'lifelink-cache',
+    }
+}
+
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'en'
+LANGUAGES = [
+    ('en', 'English'),
+    ('ml', 'മലയാളം'),
+]
 
 TIME_ZONE = 'Asia/Kolkata'
 
@@ -176,16 +201,75 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# Email
+# Email (credentials supplied strictly via environment variables)
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_BACKEND = os.getenv(
+    'EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in {
+    '1', 'true', 'yes', 'on'
+}
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = os.getenv(
+    'DEFAULT_FROM_EMAIL', 'LifeLink <no-reply@lifelink.local>'
+)
+LIFELINK_EMAIL_NOTIFICATIONS_ENABLED = os.getenv(
+    'LIFELINK_EMAIL_NOTIFICATIONS_ENABLED', 'True'
+).lower() in {'1', 'true', 'yes', 'on'}
 
 # Custom User Model
 AUTH_USER_MODEL = 'accounts.User'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'home'
+
+# Configurable Donor Medical Eligibility Guidelines (days & age bounds)
+LIFELINK_DONOR_ELIGIBILITY_RULES = {
+    'MIN_AGE_YEARS': 18,
+    'MAX_AGE_YEARS': 65,
+    'INTERVAL_DAYS': {
+        'WHOLE_BLOOD': {'DEFAULT': 90, 'FEMALE': 120},
+        'RED_CELLS': {'DEFAULT': 112, 'FEMALE': 168},
+        'PLASMA': {'DEFAULT': 28, 'FEMALE': 28},
+        'PLATELETS': {'DEFAULT': 7, 'FEMALE': 14},
+    },
+    'CROSS_DONATION_MIN_DAYS': {
+        'WHOLE_BLOOD': 56,
+        'RED_CELLS': 112,
+        'PLASMA': 14,
+        'PLATELETS': 7,
+    },
+}
+
+LIFELINK_DONOR_ALERT_COOLDOWN_HOURS = int(
+    os.getenv('LIFELINK_DONOR_ALERT_COOLDOWN_HOURS', '24')
+)
+
+LIFELINK_CRITICAL_STOCK_THRESHOLDS = {
+    'DEFAULT': int(os.getenv('LIFELINK_CRITICAL_STOCK_DEFAULT', '5')),
+    'O-': int(os.getenv('LIFELINK_CRITICAL_STOCK_O_NEG', '8')),
+    'AB-': int(os.getenv('LIFELINK_CRITICAL_STOCK_AB_NEG', '5')),
+}
+
+LIFELINK_APPOINTMENT_SLOT_CAPACITY = int(
+    os.getenv('LIFELINK_APPOINTMENT_SLOT_CAPACITY', '3')
+)
+LIFELINK_LOGIN_RATE_LIMIT = int(
+    os.getenv('LIFELINK_LOGIN_RATE_LIMIT', '10')
+)
+LIFELINK_LOGIN_RATE_WINDOW_SECONDS = int(
+    os.getenv('LIFELINK_LOGIN_RATE_WINDOW_SECONDS', '300')
+)
+LIFELINK_AI_RATE_LIMIT = int(
+    os.getenv('LIFELINK_AI_RATE_LIMIT', '20')
+)
+LIFELINK_AI_RATE_WINDOW_SECONDS = int(
+    os.getenv('LIFELINK_AI_RATE_WINDOW_SECONDS', '60')
+)
 
 # Use an inexpensive hasher while running the test suite only.
 if 'test' in os.sys.argv:

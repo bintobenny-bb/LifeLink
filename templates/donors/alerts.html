@@ -1,0 +1,154 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emergency Donor Alerts | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="alerts" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Emergency Donor Alerts</h1>
+                    <p>Respond to urgent blood requests from verified LifeLink hospitals near {{ donor.city }}.</p>
+                </div>
+                <a href="{% url 'donor_dashboard' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-stats-grid" aria-label="Emergency donor alert counts">
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-bell"></i></div>
+                    <div>
+                        <p>Total Alerts Received</p>
+                        <h2>{{ total_alerts }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-clock"></i></div>
+                    <div>
+                        <p>Awaiting Your Response</p>
+                        <h2>{{ pending_alerts }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-circle-check"></i></div>
+                    <div>
+                        <p>Accepted</p>
+                        <h2>{{ accepted_alerts }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon purple"><i class="fa-solid fa-circle-xmark"></i></div>
+                    <div>
+                        <p>Declined</p>
+                        <h2>{{ declined_alerts }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-card">
+                <form method="GET" class="portal-filter-form">
+                    <select name="status" aria-label="Filter by alert response">
+                        <option value="">All statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="portal-primary-btn">Filter</button>
+                    <a href="{% url 'donor_alert_list' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                {% if alerts %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Received</th>
+                                <th>Hospital</th>
+                                <th>Message &amp; Request</th>
+                                <th>Status</th>
+                                <th>Respond</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for alert in alerts %}
+                            <tr>
+                                <td>{{ alert.created_at|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <strong>{{ alert.hospital.hospital_name }}</strong>
+                                    <small style="display:block;color:var(--muted);">{{ alert.hospital.city }}, {{ alert.hospital.district }} &middot; {{ alert.hospital.contact_phone }}</small>
+                                </td>
+                                <td>
+                                    {{ alert.message }}
+                                    {% if alert.blood_request %}
+                                    <div style="margin-top:4px;"><span class="mono-code">{{ alert.blood_request.request_number }}</span></div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if alert.response_status == 'ACCEPTED' %}green
+                                        {% elif alert.response_status == 'DECLINED' %}red
+                                        {% else %}orange{% endif %}">
+                                        {{ alert.get_response_status_display }}
+                                    </span>
+                                    {% if alert.responded_at %}
+                                    <small style="display:block;color:var(--muted);margin-top:3px;">{{ alert.responded_at|date:"d M Y, h:i A" }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if alert.response_status == 'PENDING' %}
+                                    <form method="POST" action="{% url 'donor_alert_respond' alert.id %}" style="display:grid;gap:6px;margin:0;min-width:210px;">
+                                        {% csrf_token %}
+                                        <input type="text" name="response_note" placeholder="Optional arrival time or note..."
+                                            style="padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:8px;font-size:0.84rem;">
+                                        <div style="display:flex;gap:6px;">
+                                            <button type="submit" name="response_status" value="ACCEPTED" class="portal-primary-btn">
+                                                Accept
+                                            </button>
+                                            <button type="submit" name="response_status" value="DECLINED" class="portal-secondary-btn">
+                                                Decline
+                                            </button>
+                                        </div>
+                                    </form>
+                                    {% else %}
+                                    <small style="color:var(--muted);">{{ alert.response_note|default:"Response recorded" }}</small>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No emergency donor alerts found.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

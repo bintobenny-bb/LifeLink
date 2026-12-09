@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="LifeLink Logo">
+  <rect width="128" height="128" rx="28" fill="#d62839"/>
+  <path d="M64 22C64 22 34 57.5 34 78a30 30 0 0 0 60 0C94 57.5 64 22 64 22z" fill="#ffffff"/>
+  <rect x="59" y="62" width="10" height="30" rx="3" fill="#d62839"/>
+  <rect x="49" y="72" width="30" height="10" rx="3" fill="#d62839"/>
+</svg>

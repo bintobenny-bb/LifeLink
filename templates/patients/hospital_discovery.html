@@ -1,0 +1,194 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find Hospitals | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet" />
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "patients/_portal_sidebar.html" with active_nav="hospitals" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Find Verified Hospitals</h1>
+                    <p>Discover nearby verified hospitals with live cleared blood stock availability.</p>
+                </div>
+                <button type="button" id="detect-location-btn" class="portal-secondary-btn">
+                    <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> Use My Location
+                </button>
+            </header>
+
+            <section class="portal-card">
+                <form method="GET" id="discovery-filter-form" class="portal-filter-form">
+                    <input type="hidden" name="lat" id="origin-lat" value="{{ origin_lat|default_if_none:'' }}">
+                    <input type="hidden" name="lng" id="origin-lng" value="{{ origin_lng|default_if_none:'' }}">
+
+                    <input type="search" name="q" value="{{ search_query }}"
+                        placeholder="Search hospital name, city or district..." aria-label="Search hospitals">
+
+                    <select name="blood_group" aria-label="Filter by available blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="component" aria-label="Filter by available component">
+                        <option value="">All components</option>
+                        {% for value, label in component_choices %}
+                        <option value="{{ value }}" {% if selected_component == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit" class="portal-primary-btn">Search Hospitals</button>
+                    <a href="{% url 'patient_hospital_discovery' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                <div id="hospital-discovery-map" class="discovery-map" aria-label="Verified hospitals map"></div>
+                <p id="location-note" style="color:var(--muted);font-size:12px;">
+                    {% if origin_lat and origin_lng %}
+                    Showing distances from your selected coordinates ({{ origin_lat|floatformat:4 }}, {{ origin_lng|floatformat:4 }}).
+                    {% else %}
+                    Click "Use My Location" to sort verified hospitals by distance from you.
+                    {% endif %}
+                </p>
+            </section>
+
+            {% if hospitals %}
+            <section class="hospital-cards-grid" aria-label="Matching verified hospitals">
+                {% for hospital in hospitals %}
+                <article class="hospital-discovery-card">
+                    <div class="hospital-card-top">
+                        <div>
+                            <h3>{{ hospital.hospital_name }}</h3>
+                            <p class="hospital-card-meta">
+                                {{ hospital.hospital_type }} · {{ hospital.city }}, {{ hospital.district }}, {{ hospital.state }}
+                            </p>
+                        </div>
+                        {% if hospital.distance_km is not None %}
+                        <span class="pill-badge blue">{{ hospital.distance_km }} km away</span>
+                        {% else %}
+                        <span class="pill-badge green">Verified</span>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <p style="font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px;">
+                            Available Blood Groups ({{ hospital.total_units }} total unit{{ hospital.total_units|pluralize }})
+                        </p>
+                        <div class="blood-chips">
+                            {% for bg in hospital.available_blood_groups %}
+                            <span class="pill-badge red">{{ bg }}</span>
+                            {% empty %}
+                            <span class="pill-badge gray">No cleared stock listed currently</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    {% if hospital.available_components %}
+                    <div>
+                        <p style="font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px;">Available Components</p>
+                        <div class="blood-chips">
+                            {% for comp in hospital.available_components %}
+                            <span class="pill-badge purple">{{ comp }}</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div style="font-size:12px;color:var(--text);line-height:1.6;">
+                        <div><strong>Contact:</strong> {{ hospital.contact_person }}</div>
+                        <div><strong>Phone:</strong> {{ hospital.contact_phone }} · <strong>Email:</strong> {{ hospital.contact_email }}</div>
+                    </div>
+
+                    <div class="hospital-card-footer">
+                        <span style="font-size:11px;color:var(--muted);">{{ hospital.address }}</span>
+                        <a href="{% url 'patient_request_create' %}?hospital={{ hospital.id }}{% if selected_blood_group %}&amp;blood_group={{ selected_blood_group|urlencode }}{% endif %}{% if selected_component %}&amp;component={{ selected_component|urlencode }}{% endif %}"
+                            class="portal-primary-btn">
+                            Request From Hospital
+                        </a>
+                    </div>
+                </article>
+                {% endfor %}
+            </section>
+            {% else %}
+            <section class="portal-card">
+                <p class="portal-empty">No verified hospitals matched your selected filters.</p>
+            </section>
+            {% endif %}
+        </main>
+    </div>
+
+    {{ hospitals_map_data|json_script:"hospitals-map-data" }}
+    <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const hospitalsData = JSON.parse(
+                document.getElementById("hospitals-map-data").textContent || "[]"
+            );
+            const originLatInput = document.getElementById("origin-lat");
+            const originLngInput = document.getElementById("origin-lng");
+            const locationNote = document.getElementById("location-note");
+            const filterForm = document.getElementById("discovery-filter-form");
+
+            const defaultCenter = hospitalsData.length
+                ? [hospitalsData[0].lng, hospitalsData[0].lat]
+                : [76.2711, 10.8505];
+
+            if (typeof maplibregl !== "undefined") {
+                const map = new maplibregl.Map({
+                    container: "hospital-discovery-map",
+                    style: "https://tiles.openfreemap.org/styles/liberty",
+                    center: defaultCenter,
+                    zoom: hospitalsData.length ? 8 : 7,
+                });
+
+                map.addControl(new maplibregl.NavigationControl(), "top-left");
+
+                hospitalsData.forEach(function (h) {
+                    const popup = new maplibregl.Popup({ offset: 20 }).setText(
+                        h.name + " (" + h.city + ") - " + h.total_units + " unit(s) available"
+                    );
+                    new maplibregl.Marker({ color: "#d62839" })
+                        .setLngLat([h.lng, h.lat])
+                        .setPopup(popup)
+                        .addTo(map);
+                });
+            }
+
+            document.getElementById("detect-location-btn").addEventListener("click", function () {
+                if (!navigator.geolocation) {
+                    locationNote.textContent = "Geolocation is not supported by your browser.";
+                    return;
+                }
+                locationNote.textContent = "Detecting your current location...";
+                navigator.geolocation.getCurrentPosition(
+                    function (pos) {
+                        originLatInput.value = pos.coords.latitude.toFixed(6);
+                        originLngInput.value = pos.coords.longitude.toFixed(6);
+                        filterForm.submit();
+                    },
+                    function () {
+                        locationNote.textContent = "Unable to access location. Please check browser permissions.";
+                    },
+                    { enableHighAccuracy: true, timeout: 10000 }
+                );
+            });
+        });
+    </script>
+</body>
+
+</html>

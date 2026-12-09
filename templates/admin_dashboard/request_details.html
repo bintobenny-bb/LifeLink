@@ -108,6 +108,12 @@
                             <span class="detail-label">Reason</span>
                             <span class="detail-value">{{ blood_request.reason|linebreaksbr }}</span>
                         </div>
+                        {% if blood_request.additional_info %}
+                        <div class="detail-item full">
+                            <span class="detail-label">Additional Information</span>
+                            <span class="detail-value">{{ blood_request.additional_info|linebreaksbr }}</span>
+                        </div>
+                        {% endif %}
                     </div>
                 </div>
 

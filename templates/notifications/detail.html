@@ -1,0 +1,105 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ notification.title }} | LifeLink Notifications</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "notifications/_portal_sidebar.html" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Notification Details</h1>
+                    <p>{{ notification.get_notification_type_display }} &middot; Received {{ notification.created_at|date:"d M Y, h:i A" }}</p>
+                </div>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <a href="{% url 'notification_inbox' %}" class="portal-secondary-btn">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Inbox
+                    </a>
+                    <form method="POST" action="{% url 'notification_inbox_toggle_read' notification.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="portal-primary-btn">
+                            {% if notification.is_read %}Mark as Unread{% else %}Mark as Read{% endif %}
+                        </button>
+                    </form>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>{{ notification.title }}</h2>
+                        <p>Category: {{ notification.get_notification_type_display }}</p>
+                    </div>
+                    <span class="pill-badge {% if notification.is_read %}gray{% else %}red{% endif %}">
+                        {% if notification.is_read %}Read{% else %}Unread{% endif %}
+                    </span>
+                </div>
+
+                <div class="portal-profile-grid">
+                    <div class="portal-kv full">
+                        <span>Message</span>
+                        <strong>{{ notification.message|linebreaksbr }}</strong>
+                    </div>
+
+                    <div class="portal-kv">
+                        <span>Category</span>
+                        <strong>{{ notification.get_notification_type_display }}</strong>
+                    </div>
+
+                    <div class="portal-kv">
+                        <span>Timestamp</span>
+                        <strong>{{ notification.created_at|date:"d M Y, h:i A" }}</strong>
+                    </div>
+
+                    {% if notification.related_request %}
+                    <div class="portal-kv">
+                        <span>Related Blood Request</span>
+                        <strong class="mono-code">{{ notification.related_request.request_number }}</strong>
+                    </div>
+                    <div class="portal-kv">
+                        <span>Blood Request Summary</span>
+                        <strong>
+                            {{ notification.related_request.get_blood_group_display }}
+                            {{ notification.related_request.get_component_display }}
+                            ({{ notification.related_request.get_status_display }})
+                        </strong>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if related_request_url %}
+                <div class="portal-form-actions">
+                    <a href="{{ related_request_url }}" class="portal-primary-btn">
+                        <i class="fa-solid fa-file-medical"></i> Open Related Blood Request
+                    </a>
+                </div>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

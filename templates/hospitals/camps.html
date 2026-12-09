@@ -1,0 +1,151 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Donation Camps | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="camps" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Blood Donation Camps</h1>
+                    <p>Publish voluntary blood donation camps and track registered donor participation.</p>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Publish a Donation Camp</h2>
+                            <p>Verified hospitals can schedule public community donation drives</p>
+                        </div>
+                    </div>
+
+                    {% if form.non_field_errors %}
+                    <div class="hospital-form-errors" role="alert">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <form method="POST" novalidate>
+                        {% csrf_token %}
+                        <div class="portal-form-grid">
+                            <div class="portal-field full">
+                                <label for="{{ form.title.id_for_label }}">Camp Title</label>
+                                {{ form.title }}
+                            </div>
+                            <div class="portal-field full">
+                                <label for="{{ form.venue.id_for_label }}">Venue</label>
+                                {{ form.venue }}
+                            </div>
+                            <div class="portal-field">
+                                <label for="{{ form.city.id_for_label }}">City</label>
+                                {{ form.city }}
+                            </div>
+                            <div class="portal-field">
+                                <label for="{{ form.district.id_for_label }}">District</label>
+                                {{ form.district }}
+                            </div>
+                            <div class="portal-field">
+                                <label for="{{ form.state.id_for_label }}">State</label>
+                                {{ form.state }}
+                            </div>
+                            <div class="portal-field">
+                                <label for="{{ form.capacity.id_for_label }}">Capacity</label>
+                                {{ form.capacity }}
+                            </div>
+                            <div class="portal-field">
+                                <label for="{{ form.camp_date.id_for_label }}">Camp Date</label>
+                                {{ form.camp_date }}
+                            </div>
+                            <div class="portal-field">
+                                <label for="{{ form.start_time.id_for_label }}">Start Time</label>
+                                {{ form.start_time }}
+                            </div>
+                            <div class="portal-field">
+                                <label for="{{ form.end_time.id_for_label }}">End Time</label>
+                                {{ form.end_time }}
+                            </div>
+                            <div class="portal-field full">
+                                <label for="{{ form.description.id_for_label }}">Description</label>
+                                {{ form.description }}
+                            </div>
+                        </div>
+                        {{ form.latitude }}
+                        {{ form.longitude }}
+                        <div class="portal-form-actions">
+                            <button type="submit" class="portal-primary-btn">Publish Camp</button>
+                        </div>
+                    </form>
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Published Camps ({{ camps|length }})</h2>
+                            <p>Manage donor registrations and attendance check-in</p>
+                        </div>
+                    </div>
+
+                    {% if camps %}
+                    <div class="portal-table-wrap">
+                        <table class="portal-table">
+                            <thead>
+                                <tr>
+                                    <th>Camp</th>
+                                    <th>Date</th>
+                                    <th>Registered / Cap</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for camp in camps %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ camp.title }}</strong>
+                                        <small style="display:block;color:var(--muted);">{{ camp.venue }}, {{ camp.city }}</small>
+                                    </td>
+                                    <td>{{ camp.camp_date|date:"d M Y" }}</td>
+                                    <td><strong>{{ camp.registered_count }}</strong> / {{ camp.capacity }}</td>
+                                    <td><span class="pill-badge blue">{{ camp.get_status_display }}</span></td>
+                                    <td>
+                                        <a href="{% url 'hospital_camp_detail' camp.id %}" class="portal-secondary-btn">Manage</a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="portal-empty">No blood donation camps published by your hospital yet.</p>
+                    {% endif %}
+                </article>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

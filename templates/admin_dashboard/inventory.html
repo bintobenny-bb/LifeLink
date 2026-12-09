@@ -105,6 +105,10 @@
                         <p>Search batches, filter stock status, and manage blood bank inventory.</p>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <a href="{% url 'admin_critical_stock_alerts' %}"
+                            class="inventory-secondary-btn">
+                            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Critical Alerts
+                        </a>
                         <a href="{% url 'inventory_export' %}{% if pagination_query %}?{{ pagination_query }}{% endif %}"
                             class="inventory-secondary-btn">
                             <i class="fa-solid fa-file-csv" aria-hidden="true"></i> Export CSV

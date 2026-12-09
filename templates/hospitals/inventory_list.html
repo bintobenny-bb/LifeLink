@@ -1,0 +1,231 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Blood Inventory | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="inventory" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Hospital Blood Inventory</h1>
+                    <p>Manage blood unit batches, testing clearance, expiry dates, and stock status for {{ hospital.hospital_name }}.</p>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <form method="POST" action="{% url 'hospital_check_critical_stock' %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="portal-secondary-btn">
+                            <i class="fa-solid fa-bell"></i> Run Critical Stock Check
+                        </button>
+                    </form>
+                    <a href="{% url 'hospital_inventory_add' %}" class="portal-primary-btn">
+                        <i class="fa-solid fa-plus"></i> Add Blood Stock
+                    </a>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-stats-grid" aria-label="Inventory summary statistics">
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Available Cleared Units</p>
+                        <h2>{{ available_units }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-boxes-stacked"></i></div>
+                    <div>
+                        <p>Total Recorded Units ({{ total_batches }} batches)</p>
+                        <h2>{{ total_units }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div>
+                        <p>Quarantined Units</p>
+                        <h2>{{ quarantined_units }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon purple"><i class="fa-solid fa-calendar-xmark"></i></div>
+                    <div>
+                        <p>Expired Batches</p>
+                        <h2>{{ expired_count }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-card">
+                <div class="hospital-scope-tabs" role="navigation" aria-label="Quick stock scopes">
+                    <a href="{% url 'hospital_inventory_list' %}" class="hospital-scope-tab{% if not selected_scope %} active{% endif %}">
+                        All Batches
+                    </a>
+                    <a href="{% url 'hospital_inventory_list' %}?scope=available" class="hospital-scope-tab{% if selected_scope == 'available' %} active{% endif %}">
+                        Cleared &amp; Available
+                    </a>
+                    <a href="{% url 'hospital_inventory_list' %}?scope=expiring" class="hospital-scope-tab{% if selected_scope == 'expiring' %} active{% endif %}">
+                        Expiring Within 7 Days
+                    </a>
+                    <a href="{% url 'hospital_inventory_list' %}?scope=expired" class="hospital-scope-tab{% if selected_scope == 'expired' %} active{% endif %}">
+                        Expired
+                    </a>
+                </div>
+
+                <form method="GET" class="portal-filter-form">
+                    {% if selected_scope %}
+                    <input type="hidden" name="scope" value="{{ selected_scope }}">
+                    {% endif %}
+                    <input type="search" name="q" value="{{ search_query }}" placeholder="Search batch no. or storage location..." aria-label="Search inventory">
+
+                    <select name="blood_group" aria-label="Filter by blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="component" aria-label="Filter by component">
+                        <option value="">All components</option>
+                        {% for value, label in component_choices %}
+                        <option value="{{ value }}" {% if selected_component == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="testing_status" aria-label="Filter by testing status">
+                        <option value="">All testing</option>
+                        {% for value, label in testing_status_choices %}
+                        <option value="{{ value }}" {% if selected_testing_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="inventory_status" aria-label="Filter by inventory status">
+                        <option value="">All stock status</option>
+                        {% for value, label in inventory_status_choices %}
+                        <option value="{{ value }}" {% if selected_inventory_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="sort" aria-label="Sort inventory">
+                        <option value="expiry_asc" {% if selected_sort == "expiry_asc" %}selected{% endif %}>Expiry: Soonest</option>
+                        <option value="expiry_desc" {% if selected_sort == "expiry_desc" %}selected{% endif %}>Expiry: Latest</option>
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Newest Added</option>
+                        <option value="units_desc" {% if selected_sort == "units_desc" %}selected{% endif %}>Most Units</option>
+                        <option value="units_asc" {% if selected_sort == "units_asc" %}selected{% endif %}>Fewest Units</option>
+                    </select>
+
+                    <button type="submit" class="portal-primary-btn">Apply</button>
+                    <a href="{% url 'hospital_inventory_list' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                {% if batches %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Batch No.</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units (Free / Res.)</th>
+                                <th>Collection Date</th>
+                                <th>Expiry Date</th>
+                                <th>Testing</th>
+                                <th>Status</th>
+                                <th>Storage</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for batch in batches %}
+                            <tr>
+                                <td><span class="mono-code">{{ batch.batch_number }}</span></td>
+                                <td><span class="pill-badge red">{{ batch.get_blood_group_display }}</span></td>
+                                <td>{{ batch.get_component_display }}</td>
+                                <td>
+                                    <strong>{{ batch.units_available }}</strong>
+                                    <small style="display:block;color:var(--muted);">Free {{ batch.unreserved_units }} &middot; Res {{ batch.units_reserved }}</small>
+                                </td>
+                                <td>{{ batch.collection_date|date:"d M Y" }}</td>
+                                <td>
+                                    {{ batch.expiry_date|date:"d M Y" }}
+                                    {% if batch.expiry_date <= today %}
+                                    <span class="pill-badge red">Expired</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if batch.testing_status == 'CLEARED' %}green
+                                        {% elif batch.testing_status == 'REACTIVE' %}red
+                                        {% else %}orange{% endif %}">
+                                        {{ batch.get_testing_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if batch.inventory_status == 'AVAILABLE' %}green
+                                        {% elif batch.inventory_status == 'DISCARDED' %}gray
+                                        {% else %}orange{% endif %}">
+                                        {{ batch.get_inventory_status_display }}
+                                    </span>
+                                </td>
+                                <td>{{ batch.storage_location|default:"-" }}</td>
+                                <td>
+                                    <div class="hospital-actions-inline">
+                                        <a href="{% url 'hospital_inventory_detail' batch.id %}" class="portal-secondary-btn">Manage</a>
+                                        {% if batch.inventory_status != 'DISCARDED' %}
+                                        <a href="{% url 'hospital_inventory_edit' batch.id %}" class="portal-secondary-btn">Edit</a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="portal-pagination" aria-label="Inventory pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ filtered_count }} total)</span>
+                    <div style="display:flex;gap:8px;">
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}">Previous</a>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}">Next</a>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+                {% else %}
+                <div class="portal-empty">
+                    <p>No inventory batches match your filters.</p>
+                </div>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

@@ -1,0 +1,110 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Submit Blood Request | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "patients/_portal_sidebar.html" with active_nav="new_request" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Submit Blood Request</h1>
+                    <p>Request blood units and optionally select a preferred verified hospital.</p>
+                </div>
+                <a href="{% url 'patient_hospital_discovery' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-hospital" aria-hidden="true"></i> Check Hospital Stock
+                </a>
+            </header>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Blood Request Details</h2>
+                        <p>Provide accurate clinical requirements. For critical emergencies, please also contact local emergency services.</p>
+                    </div>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="form-errors-box" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    <div class="portal-form-grid">
+                        <div class="portal-field">
+                            <label for="{{ form.blood_group.id_for_label }}">Blood Group</label>
+                            {{ form.blood_group }}
+                            {% if form.blood_group.errors %}<ul class="field-errors">{% for e in form.blood_group.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.component.id_for_label }}">Blood Component</label>
+                            {{ form.component }}
+                            {% if form.component.errors %}<ul class="field-errors">{% for e in form.component.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.units_required.id_for_label }}">Required Units</label>
+                            {{ form.units_required }}
+                            {% if form.units_required.errors %}<ul class="field-errors">{% for e in form.units_required.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.priority.id_for_label }}">Priority</label>
+                            {{ form.priority }}
+                            {% if form.priority.errors %}<ul class="field-errors">{% for e in form.priority.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.required_by.id_for_label }}">Required Date &amp; Time</label>
+                            {{ form.required_by }}
+                            {% if form.required_by.errors %}<ul class="field-errors">{% for e in form.required_by.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.requesting_hospital.id_for_label }}">Preferred Verified Hospital</label>
+                            {{ form.requesting_hospital }}
+                            {% if form.requesting_hospital.errors %}<ul class="field-errors">{% for e in form.requesting_hospital.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="portal-field full">
+                            <label for="{{ form.reason.id_for_label }}">Reason for Request</label>
+                            {{ form.reason }}
+                            {% if form.reason.errors %}<ul class="field-errors">{% for e in form.reason.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+
+                        <div class="portal-field full">
+                            <label for="{{ form.additional_info.id_for_label }}">Additional Information (Optional)</label>
+                            {{ form.additional_info }}
+                            {% if form.additional_info.errors %}<ul class="field-errors">{% for e in form.additional_info.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="portal-form-actions">
+                        <a href="{% url 'patient_request_list' %}" class="portal-secondary-btn">Cancel</a>
+                        <button type="submit" class="portal-primary-btn">
+                            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Submit Blood Request
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

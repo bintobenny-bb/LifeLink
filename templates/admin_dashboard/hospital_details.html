@@ -483,7 +483,15 @@
                                 <div>
                                     {% if hospital.registration_certificate %}
                                     <strong>Certificate uploaded</strong>
-                                    <small>Document available for authorized review</small>
+                                    <small>Protected document (authorized access only)</small>
+                                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                                        <a href="{% url 'hospital_certificate_download' hospital.id %}" target="_blank" rel="noopener" class="module-secondary-btn">
+                                            <i class="fa-solid fa-eye" aria-hidden="true"></i> View Certificate
+                                        </a>
+                                        <a href="{% url 'hospital_certificate_download' hospital.id %}?download=1" class="module-primary-btn">
+                                            <i class="fa-solid fa-download" aria-hidden="true"></i> Download
+                                        </a>
+                                    </div>
                                     {% else %}
                                     <strong>No certificate provided</strong>
                                     <small>No registration document was uploaded</small>

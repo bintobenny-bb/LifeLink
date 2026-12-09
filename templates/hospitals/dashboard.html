@@ -1,50 +1,352 @@
-{% extends "base.html" %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
 
-{% block title %}Hospital Dashboard | LifeLink{% endblock %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Dashboard | LifeLink</title>
 
-{% block content %}
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
 
-<section class="auth-section">
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="dashboard" %}
 
-    <div class="auth-card">
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Hospital Operations Dashboard</h1>
+                    <p>Manage verified blood inventory batches, safety status, and assigned patient requests.</p>
+                </div>
 
-        <div class="auth-heading">
-            <span class="hero-label">LIFELINK HOSPITAL PORTAL</span>
+                <div class="portal-user-chip">
+                    <div class="portal-avatar">{{ hospital.hospital_name|first|upper }}</div>
+                    <div>
+                        <strong>{{ hospital.hospital_name }}</strong>
+                        <small>
+                            <span class="hospital-verified-pill">
+                                <i class="fa-solid fa-shield-check" aria-hidden="true"></i>
+                                Verified Hospital
+                            </span>
+                        </small>
+                    </div>
+                </div>
+            </header>
 
-            <h1>{{ hospital.hospital_name }}</h1>
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
 
-            <p>Welcome to your hospital management dashboard.</p>
-        </div>
+            <section class="portal-banner">
+                <div>
+                    <h2>{{ hospital.hospital_name }}</h2>
+                    <p>Reg. {{ hospital.registration_number }} &middot; {{ hospital.city }}, {{ hospital.district }}, {{ hospital.state }}</p>
+                </div>
+                <div class="portal-banner-actions">
+                    <a href="{% url 'hospital_inventory_add' %}" class="banner-light-btn">
+                        <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Blood Stock
+                    </a>
+                    <a href="{% url 'hospital_request_list' %}" class="banner-outline-btn">
+                        <i class="fa-solid fa-file-medical" aria-hidden="true"></i> Review Assigned Requests
+                    </a>
+                </div>
+            </section>
 
-        <div class="form-group">
-            <label>Hospital Name</label>
-            <p>{{ hospital.hospital_name }}</p>
-        </div>
+            {% if pending_emergency_targets_count %}
+            <section class="portal-card" style="border-left: 5px solid #d62839; background: #fff8f8;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2 style="color: #ad1728;">Urgent Emergency Broadcasts Awaiting Hospital Response ({{ pending_emergency_targets_count }})</h2>
+                        <p>Critical blood requests broadcast to verified hospitals near the patient</p>
+                    </div>
+                    <a href="{% url 'hospital_emergency_list' %}" class="portal-primary-btn">Respond Now</a>
+                </div>
+                <div class="hospital-alert-list">
+                    {% for target in pending_emergency_targets %}
+                    <div class="hospital-alert-row is-danger">
+                        <div>
+                            <strong>{{ target.broadcast.blood_request.request_number }} &middot; {{ target.broadcast.blood_request.get_blood_group_display }} {{ target.broadcast.blood_request.get_component_display }} ({{ target.broadcast.blood_request.units_required }} u)</strong>
+                            <small>{{ target.broadcast.get_escalation_level_display }}{% if target.distance_km is not None %} &middot; {{ target.distance_km }} km away{% endif %}</small>
+                        </div>
+                        <a href="{% url 'hospital_emergency_list' %}" class="portal-primary-btn">Respond</a>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
 
-        <div class="form-group">
-            <label>Registration Number</label>
-            <p>{{ hospital.registration_number }}</p>
-        </div>
+            <section class="portal-stats-grid" aria-label="Hospital inventory and request statistics">
+                <a href="{% url 'hospital_inventory_list' %}?scope=available" class="portal-stat-card hospital-stat-link">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Available Units</p>
+                        <h2>{{ available_units }}</h2>
+                    </div>
+                </a>
 
-        <div class="form-group">
-            <label>Verification Status</label>
-            <p>{{ hospital.get_verification_status_display }}</p>
-        </div>
+                <a href="{% url 'hospital_inventory_list' %}" class="portal-stat-card hospital-stat-link">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-boxes-stacked"></i></div>
+                    <div>
+                        <p>Total Stock Units ({{ total_batches }} batches)</p>
+                        <h2>{{ total_units }}</h2>
+                    </div>
+                </a>
 
-        <h3>Hospital Management</h3>
+                <a href="{% url 'hospital_inventory_list' %}?scope=expiring" class="portal-stat-card hospital-stat-link">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <p>Expiring / Expired Alerts</p>
+                        <h2>{{ expiring_count }}</h2>
+                    </div>
+                </a>
 
-        <p class="helptext">
-            Your hospital dashboard will provide access to blood
-            inventory management and incoming blood requests.
-        </p>
+                <a href="{% url 'hospital_request_list' %}" class="portal-stat-card hospital-stat-link">
+                    <div class="portal-stat-icon purple"><i class="fa-solid fa-clipboard-list"></i></div>
+                    <div>
+                        <p>Incoming Requests</p>
+                        <h2>{{ incoming_requests_count }}</h2>
+                    </div>
+                </a>
+            </section>
 
-        <div class="form-group">
-            <p>Blood Inventory Management – Coming Soon</p>
-            <p>Incoming Blood Requests – Coming Soon</p>
-        </div>
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Low Stock &amp; Expiry Alerts</h2>
+                            <p>Groups at or below {{ low_stock_threshold }} available units ({{ low_stock_count }}) &middot; Expiring within 7 days ({{ expiring_count }})</p>
+                        </div>
+                        <a href="{% url 'hospital_inventory_list' %}?scope=expiring" class="portal-text-link">Check Expiry →</a>
+                    </div>
 
+                    {% if low_stock_alerts or expiring_batches %}
+                    <div class="hospital-alert-list">
+                        {% for alert in low_stock_alerts %}
+                        <div class="hospital-alert-row is-warning">
+                            <div>
+                                <strong>Low Stock: {{ alert.blood_group }} ({{ alert.component }})</strong>
+                                <small>Only {{ alert.units }} cleared unit{{ alert.units|pluralize }} currently available</small>
+                            </div>
+                            <span class="pill-badge orange">{{ alert.units }} u</span>
+                        </div>
+                        {% endfor %}
+
+                        {% for batch in expiring_batches %}
+                        <div class="hospital-alert-row {% if batch.expiry_date <= today %}is-danger{% else %}is-warning{% endif %}">
+                            <div>
+                                <strong>
+                                    <a href="{% url 'hospital_inventory_detail' batch.id %}" style="color:inherit;text-decoration:none;">
+                                        Batch {{ batch.batch_number }} &middot; {{ batch.get_blood_group_display }} {{ batch.get_component_display }}
+                                    </a>
+                                </strong>
+                                <small>
+                                    {% if batch.expiry_date <= today %}
+                                    Expired on {{ batch.expiry_date|date:"d M Y" }}
+                                    {% else %}
+                                    Expires on {{ batch.expiry_date|date:"d M Y" }}
+                                    {% endif %}
+                                    &middot; {{ batch.units_available }} unit{{ batch.units_available|pluralize }}
+                                </small>
+                            </div>
+                            <a href="{% url 'hospital_inventory_detail' batch.id %}" class="portal-secondary-btn">Inspect</a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="portal-empty">No low-stock or near-expiry inventory alerts right now.</p>
+                    {% endif %}
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Hospital Profile &amp; Notifications</h2>
+                            <p>{{ approved_requests_count }} approved/partial &middot; {{ fulfilled_requests_count }} fulfilled &middot; {{ unread_notifications_count }} unread alert{{ unread_notifications_count|pluralize }}</p>
+                        </div>
+                        <a href="{% url 'notification_inbox' %}" class="portal-text-link">Open Inbox →</a>
+                    </div>
+
+                    <div class="portal-profile-grid" style="margin-bottom: 1rem;">
+                        <div class="portal-kv">
+                            <span>Hospital Type</span>
+                            <strong>{{ hospital.get_hospital_type_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Contact Person</span>
+                            <strong>{{ hospital.contact_person }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Contact Phone</span>
+                            <strong>{{ hospital.contact_phone }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Contact Email</span>
+                            <strong>{{ hospital.contact_email }}</strong>
+                        </div>
+                    </div>
+
+                    <div class="notif-list">
+                        {% for item in recent_notifications %}
+                        <div class="notif-item{% if not item.is_read %} unread{% endif %}">
+                            <div class="notif-item-head">
+                                <strong>{{ item.title }}</strong>
+                                <span class="pill-badge {% if item.is_read %}gray{% else %}red{% endif %}">
+                                    {{ item.get_notification_type_display }}
+                                </span>
+                            </div>
+                            <p>{{ item.message }}</p>
+                            <small>{{ item.created_at|date:"d M Y, h:i A" }}</small>
+                        </div>
+                        {% empty %}
+                        <p class="portal-empty">No recent notifications for this hospital account.</p>
+                        {% endfor %}
+                    </div>
+                </article>
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Recent Blood Inventory Batches</h2>
+                        <p>Latest added or updated blood component batches managed by {{ hospital.hospital_name }}</p>
+                    </div>
+                    <a href="{% url 'hospital_inventory_list' %}" class="portal-text-link">Manage All Inventory →</a>
+                </div>
+
+                {% if recent_inventory %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Batch No.</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units</th>
+                                <th>Expiry Date</th>
+                                <th>Testing</th>
+                                <th>Inventory Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for batch in recent_inventory %}
+                            <tr>
+                                <td><span class="mono-code">{{ batch.batch_number }}</span></td>
+                                <td><span class="pill-badge red">{{ batch.get_blood_group_display }}</span></td>
+                                <td>{{ batch.get_component_display }}</td>
+                                <td><strong>{{ batch.units_available }}</strong></td>
+                                <td>
+                                    {{ batch.expiry_date|date:"d M Y" }}
+                                    {% if batch.expiry_date <= today %}
+                                    <span class="pill-badge red">Expired</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if batch.testing_status == 'CLEARED' %}green
+                                        {% elif batch.testing_status == 'REACTIVE' %}red
+                                        {% else %}orange{% endif %}">
+                                        {{ batch.get_testing_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if batch.inventory_status == 'AVAILABLE' %}green
+                                        {% elif batch.inventory_status == 'DISCARDED' %}gray
+                                        {% else %}orange{% endif %}">
+                                        {{ batch.get_inventory_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="{% url 'hospital_inventory_detail' batch.id %}" class="portal-secondary-btn">Manage</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No blood inventory batches recorded yet. <a href="{% url 'hospital_inventory_add' %}">Add your first batch</a>.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Recent Assigned Blood Requests</h2>
+                        <p>Requests directed to {{ hospital.hospital_name }} awaiting hospital review or fulfillment</p>
+                    </div>
+                    <a href="{% url 'hospital_request_list' %}" class="portal-text-link">View All Requests →</a>
+                </div>
+
+                {% if recent_requests %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Patient</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units</th>
+                                <th>Priority</th>
+                                <th>Required By</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for req in recent_requests %}
+                            <tr>
+                                <td><span class="mono-code">{{ req.request_number }}</span></td>
+                                <td>{{ req.patient.user.get_full_name|default:req.patient.user.username }}</td>
+                                <td><span class="pill-badge red">{{ req.get_blood_group_display }}</span></td>
+                                <td>{{ req.get_component_display }}</td>
+                                <td><strong>{{ req.units_required }}</strong></td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.priority == 'EMERGENCY' %}red
+                                        {% elif req.priority == 'URGENT' %}orange
+                                        {% else %}blue{% endif %}">
+                                        {{ req.get_priority_display }}
+                                    </span>
+                                </td>
+                                <td>{{ req.required_by|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.status == 'FULFILLED' or req.status == 'APPROVED' %}green
+                                        {% elif req.status == 'REJECTED' or req.status == 'CANCELLED' %}red
+                                        {% elif req.status == 'UNDER_REVIEW' or req.status == 'PARTIALLY_FULFILLED' %}purple
+                                        {% else %}orange{% endif %}">
+                                        {{ req.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="{% url 'hospital_request_detail' req.id %}" class="portal-secondary-btn">Review</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No blood requests have been assigned to this hospital yet.</p>
+                {% endif %}
+            </section>
+        </main>
     </div>
+</body>
 
-</section>
-
-{% endblock %}
+</html>

@@ -33,6 +33,19 @@ class PatientProfile(models.Model):
     emergency_contact_name = models.CharField(max_length=150)
     emergency_contact_phone = models.CharField(max_length=15)
 
+    latitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+    )
+    longitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

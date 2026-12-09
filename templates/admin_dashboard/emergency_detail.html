@@ -1,0 +1,186 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Broadcast {{ blood_request.request_number }} | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="emergencies" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Emergency Broadcast: {{ blood_request.request_number }}</h1>
+                    <p>{{ broadcast.get_escalation_level_display }} &middot; Radius: {{ broadcast.search_radius_km }} km &middot; Status: {{ broadcast.get_status_display }}</p>
+                </div>
+
+                <div style="display:flex;gap:10px;align-items:center;">
+                    <a href="{% url 'emergency_management' %}" class="secondary-btn">All Broadcasts</a>
+                    <a href="{% url 'request_detail' blood_request.id %}" class="secondary-btn">Open Request</a>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if can_escalate %}
+            <section class="table-card" style="margin-bottom: 24px; border-left: 4px solid #d62839;">
+                <div class="card-header">
+                    <div>
+                        <h3>Escalate Emergency Broadcast</h3>
+                        <p>Widen search radius to additional verified hospitals and dispatch a non-duplicate donor alert wave</p>
+                    </div>
+                </div>
+                <form method="POST" action="{% url 'emergency_escalate' broadcast.id %}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                    {% csrf_token %}
+                    <input type="text" name="notes" placeholder="Escalation reason / coordinator note..."
+                        style="flex:1;min-width:240px;padding:10px 12px;border:1px solid #d0d7de;border-radius:8px;">
+                    <button type="submit" class="primary-btn">
+                        <i class="fa-solid fa-arrow-up-right-dots"></i> Escalate to Next Tier
+                    </button>
+                </form>
+            </section>
+            {% endif %}
+
+            <section class="table-card" style="margin-bottom: 24px;">
+                <div class="card-header">
+                    <div>
+                        <h3>Hospital Response Tracking</h3>
+                        <p>Verified hospitals notified in this broadcast (clinical authorization still required upon acceptance)</p>
+                    </div>
+                </div>
+
+                {% if hospital_targets %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Hospital</th>
+                                <th>Area</th>
+                                <th>Distance</th>
+                                <th>Matching Stock</th>
+                                <th>Response</th>
+                                <th>Responded At</th>
+                                <th>Note</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for target in hospital_targets %}
+                            <tr>
+                                <td><strong>{{ target.hospital.hospital_name }}</strong></td>
+                                <td>{{ target.hospital.city }}, {{ target.hospital.district }}</td>
+                                <td>{% if target.distance_km is not None %}{{ target.distance_km }} km{% else %}-{% endif %}</td>
+                                <td>{{ target.matching_available_units }} u</td>
+                                <td><span class="badge">{{ target.get_response_status_display }}</span></td>
+                                <td>{{ target.responded_at|date:"d M Y, h:i A"|default:"-" }}</td>
+                                <td>{{ target.response_note|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">No hospitals fell inside the current search radius.</p>
+                {% endif %}
+            </section>
+
+            <section class="table-card" style="margin-bottom: 24px;">
+                <div class="card-header">
+                    <div>
+                        <h3>Donor Response Tracking</h3>
+                        <p>Consent-verified donor alerts linked to {{ blood_request.request_number }}</p>
+                    </div>
+                </div>
+
+                {% if donor_alerts %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Blood Group</th>
+                                <th>Hospital</th>
+                                <th>Status</th>
+                                <th>Responded At</th>
+                                <th>Note</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for alert in donor_alerts %}
+                            <tr>
+                                <td><strong>{{ alert.donor.user.get_full_name|default:alert.donor.user.username }}</strong></td>
+                                <td>{{ alert.donor.get_blood_group_display }}</td>
+                                <td>{{ alert.hospital.hospital_name }}</td>
+                                <td><span class="badge">{{ alert.get_response_status_display }}</span></td>
+                                <td>{{ alert.responded_at|date:"d M Y, h:i A"|default:"-" }}</td>
+                                <td>{{ alert.response_note|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">No donor alerts dispatched for this request yet.</p>
+                {% endif %}
+            </section>
+
+            <section class="table-card">
+                <div class="card-header">
+                    <div>
+                        <h3>Emergency Activity History</h3>
+                        <p>Complete timestamped coordination timeline for auditability</p>
+                    </div>
+                </div>
+
+                {% if activity_logs %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Event</th>
+                                <th>Summary</th>
+                                <th>Actor</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in activity_logs %}
+                            <tr>
+                                <td>{{ log.created_at|date:"d M Y, h:i A" }}</td>
+                                <td><span class="badge">{{ log.get_event_type_display }}</span></td>
+                                <td><strong>{{ log.summary }}</strong></td>
+                                <td>{% if log.actor %}{{ log.actor.username }}{% else %}System{% endif %}</td>
+                                <td>{{ log.details|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">No activity logs recorded yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

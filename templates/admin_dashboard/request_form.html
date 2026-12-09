@@ -139,6 +139,14 @@
                         </div>
 
                         <div class="module-form-field full">
+                            <label for="{{ form.additional_info.id_for_label }}">Additional Information</label>
+                            {{ form.additional_info }}
+                            {% if form.additional_info.errors %}
+                            <ul class="field-errors">{% for e in form.additional_info.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                            {% endif %}
+                        </div>
+
+                        <div class="module-form-field full">
                             <label for="{{ form.admin_notes.id_for_label }}">Administrative Notes</label>
                             {{ form.admin_notes }}
                             {% if form.admin_notes.errors %}

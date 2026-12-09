@@ -1,0 +1,94 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ camp.title }} | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="camps" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>{{ camp.title }}</h1>
+                    <p>{{ camp.venue }}, {{ camp.city }} &middot; {{ camp.camp_date|date:"d M Y" }} ({{ camp.start_time|time:"h:i A" }} - {{ camp.end_time|time:"h:i A" }})</p>
+                </div>
+                <a href="{% url 'hospital_camp_list' %}" class="portal-secondary-btn">All Camps</a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Registered Donors ({{ camp.registered_count }} / {{ camp.capacity }})</h2>
+                        <p>Record donor participation attendance on camp day</p>
+                    </div>
+                </div>
+
+                {% if registrations %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Blood Group</th>
+                                <th>Registered At</th>
+                                <th>Status</th>
+                                <th>Attendance Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for reg in registrations %}
+                            <tr>
+                                <td><strong>{{ reg.donor.user.get_full_name|default:reg.donor.user.username }}</strong></td>
+                                <td><span class="pill-badge red">{{ reg.donor.get_blood_group_display }}</span></td>
+                                <td>{{ reg.registered_at|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if reg.status == 'ATTENDED' %}green
+                                        {% elif reg.status == 'CANCELLED' %}red
+                                        {% else %}blue{% endif %}">
+                                        {{ reg.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <form method="POST" action="{% url 'hospital_camp_attendance' camp.id reg.id %}" style="display:flex;gap:8px;margin:0;">
+                                        {% csrf_token %}
+                                        <button type="submit" name="status" value="ATTENDED" class="hospital-success-btn">Mark Attended</button>
+                                        <button type="submit" name="status" value="CANCELLED" class="portal-danger-btn">Cancel</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No donors have registered for this camp yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

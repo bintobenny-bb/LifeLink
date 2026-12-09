@@ -1,0 +1,58 @@
+<aside class="portal-sidebar">
+    <a href="{% url 'home' %}" class="portal-brand">
+        <span class="portal-brand-icon">+</span>
+        <span>LifeLink</span>
+    </a>
+
+    <div class="portal-role-badge">
+        <i class="fa-solid fa-user-injured" aria-hidden="true"></i>
+        <span>Patient Portal</span>
+    </div>
+
+    <div class="portal-nav-label">PATIENT MENU</div>
+
+    <nav class="portal-nav">
+        <a href="{% url 'patient_dashboard' %}"
+            class="portal-link{% if active_nav == 'dashboard' %} active{% endif %}"
+            {% if active_nav == 'dashboard' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-house-medical"></i>
+            <span>Dashboard</span>
+        </a>
+        <a href="{% url 'patient_request_create' %}"
+            class="portal-link{% if active_nav == 'new_request' %} active{% endif %}"
+            {% if active_nav == 'new_request' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-plus-circle"></i>
+            <span>Submit Request</span>
+        </a>
+        <a href="{% url 'patient_request_list' %}"
+            class="portal-link{% if active_nav == 'requests' %} active{% endif %}"
+            {% if active_nav == 'requests' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-file-medical"></i>
+            <span>My Blood Requests</span>
+        </a>
+        <a href="{% url 'patient_hospital_discovery' %}"
+            class="portal-link{% if active_nav == 'hospitals' %} active{% endif %}"
+            {% if active_nav == 'hospitals' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-hospital"></i>
+            <span>Find Hospitals</span>
+        </a>
+        <a href="{% url 'notification_inbox' %}" class="portal-link">
+            <i class="fa-solid fa-bell"></i>
+            <span>Notifications ({{ portal_unread_notifications_count }})</span>
+        </a>
+    </nav>
+
+    <div class="portal-sidebar-bottom">
+        <a href="{% url 'dashboard' %}" class="portal-link">
+            <i class="fa-solid fa-grip"></i>
+            <span>Member Hub</span>
+        </a>
+        <form method="POST" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="portal-link portal-logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Logout</span>
+            </button>
+        </form>
+    </div>
+</aside>

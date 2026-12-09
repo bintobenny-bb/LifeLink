@@ -1,0 +1,178 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donation History | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="donations" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>My Donation History</h1>
+                    <p>View verified blood donations, tracking status, and downloadable certificates.</p>
+                </div>
+                <a href="{% url 'donor_eligibility' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-heart-circle-check"></i> Check Eligibility
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-stats-grid" aria-label="Donation summary statistics">
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-list-check"></i></div>
+                    <div>
+                        <p>Total Records</p>
+                        <h2>{{ total_records }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-award"></i></div>
+                    <div>
+                        <p>Verified Donations</p>
+                        <h2>{{ verified_count }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon purple"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Verified Units Donated</p>
+                        <h2>{{ total_units_donated }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-clock"></i></div>
+                    <div>
+                        <p>Pending Verification</p>
+                        <h2>{{ pending_count }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-card">
+                <form method="GET" class="portal-filter-form">
+                    <input type="search" name="q" value="{{ search_query }}" placeholder="Search hospital or certificate no..." aria-label="Search donation history">
+
+                    <select name="type" aria-label="Filter by donation type">
+                        <option value="">All donation types</option>
+                        {% for value, label in donation_type_choices %}
+                        <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="status" aria-label="Filter by verification status">
+                        <option value="">All statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <button type="submit" class="portal-primary-btn">Apply</button>
+                    <a href="{% url 'donor_donation_history' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                {% if records %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donation Date</th>
+                                <th>Hospital</th>
+                                <th>Type</th>
+                                <th>Units</th>
+                                <th>Verification</th>
+                                <th>Certificate No.</th>
+                                <th>Certificate Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rec in records %}
+                            <tr>
+                                <td>{{ rec.donation_date|date:"d M Y" }}</td>
+                                <td>
+                                    <strong>{{ rec.hospital.hospital_name }}</strong>
+                                    <small style="display:block;color:var(--muted);">{{ rec.hospital.city }}, {{ rec.hospital.district }}</small>
+                                </td>
+                                <td>{{ rec.get_donation_type_display }}</td>
+                                <td><strong>{{ rec.units_donated }}</strong></td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if rec.verification_status == 'VERIFIED' %}green
+                                        {% elif rec.verification_status == 'REJECTED' %}red
+                                        {% elif rec.verification_status == 'DEFERRED' %}orange
+                                        {% else %}blue{% endif %}">
+                                        {{ rec.get_verification_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if rec.certificate_number %}
+                                    <span class="mono-code">{{ rec.certificate_number }}</span>
+                                    {% else %}
+                                    -
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if rec.is_certificate_available %}
+                                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                        <a href="{% url 'donor_donation_certificate' rec.id %}" class="portal-secondary-btn">
+                                            View
+                                        </a>
+                                        <a href="{% url 'donor_donation_certificate' rec.id %}?download=1" class="portal-primary-btn">
+                                            Download
+                                        </a>
+                                    </div>
+                                    {% else %}
+                                    <span style="color:var(--muted);font-size:0.84rem;">Not issued</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="portal-pagination" aria-label="Donation history pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ filtered_count }} total)</span>
+                    <div style="display:flex;gap:8px;">
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}">Previous</a>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}">Next</a>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+                {% else %}
+                <div class="portal-empty">
+                    <p>No donation records match your filters yet.</p>
+                </div>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

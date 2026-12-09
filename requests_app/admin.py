@@ -3,7 +3,13 @@ from django.utils import timezone
 
 from accounts.models import User
 from .forms import BloodRequestAdminForm
-from .models import BloodRequest, OPEN_REQUEST_STATUSES
+from .models import (
+    BloodRequest,
+    EmergencyActivityLog,
+    EmergencyBroadcast,
+    EmergencyHospitalTarget,
+    OPEN_REQUEST_STATUSES,
+)
 
 
 class RequestScopeFilter(admin.SimpleListFilter):
@@ -115,7 +121,6 @@ class BloodRequestAdmin(admin.ModelAdmin):
         'requesting_hospital',
     )
 
-    date_hierarchy = 'created_at'
     list_per_page = 25
     ordering = ('-created_at',)
 
@@ -176,3 +181,44 @@ class BloodRequestAdmin(admin.ModelAdmin):
             "Rejected",
             messages.WARNING,
         )
+
+
+@admin.register(EmergencyBroadcast)
+class EmergencyBroadcastAdmin(admin.ModelAdmin):
+    list_display = (
+        'blood_request',
+        'escalation_level',
+        'status',
+        'search_radius_km',
+        'escalated_count',
+        'created_at',
+    )
+    list_filter = ('escalation_level', 'status')
+    search_fields = ('blood_request__request_number', 'notes')
+    readonly_fields = ('created_at', 'updated_at', 'last_escalated_at', 'last_donor_wave_at')
+
+
+@admin.register(EmergencyHospitalTarget)
+class EmergencyHospitalTargetAdmin(admin.ModelAdmin):
+    list_display = (
+        'broadcast',
+        'hospital',
+        'distance_km',
+        'matching_available_units',
+        'response_status',
+        'responded_at',
+    )
+    list_filter = ('response_status',)
+    search_fields = (
+        'broadcast__blood_request__request_number',
+        'hospital__hospital_name',
+    )
+    readonly_fields = ('created_at', 'responded_at')
+
+
+@admin.register(EmergencyActivityLog)
+class EmergencyActivityLogAdmin(admin.ModelAdmin):
+    list_display = ('broadcast', 'event_type', 'actor', 'summary', 'created_at')
+    list_filter = ('event_type',)
+    search_fields = ('broadcast__blood_request__request_number', 'summary', 'details')
+    readonly_fields = ('created_at',)

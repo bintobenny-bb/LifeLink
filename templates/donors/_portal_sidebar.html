@@ -1,0 +1,82 @@
+<aside class="portal-sidebar">
+    <a href="{% url 'home' %}" class="portal-brand">
+        <span class="portal-brand-icon">+</span>
+        <span>LifeLink</span>
+    </a>
+
+    <div class="portal-role-badge">
+        <i class="fa-solid fa-hand-holding-medical" aria-hidden="true"></i>
+        <span>Donor Portal</span>
+    </div>
+
+    <div class="portal-nav-label">DONOR MENU</div>
+
+    <nav class="portal-nav">
+        <a href="{% url 'donor_dashboard' %}"
+            class="portal-link{% if active_nav == 'dashboard' %} active{% endif %}"
+            {% if active_nav == 'dashboard' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-house-medical"></i>
+            <span>Donor Dashboard</span>
+        </a>
+        <a href="{% url 'donor_profile_edit' %}"
+            class="portal-link{% if active_nav == 'profile' %} active{% endif %}"
+            {% if active_nav == 'profile' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-user-pen"></i>
+            <span>Edit Profile &amp; Consents</span>
+        </a>
+        <a href="{% url 'donor_eligibility' %}"
+            class="portal-link{% if active_nav == 'eligibility' %} active{% endif %}"
+            {% if active_nav == 'eligibility' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-heart-circle-check"></i>
+            <span>Donation Eligibility</span>
+        </a>
+        <a href="{% url 'donor_donation_history' %}"
+            class="portal-link{% if active_nav == 'donations' %} active{% endif %}"
+            {% if active_nav == 'donations' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-award"></i>
+            <span>Donation History</span>
+        </a>
+        <a href="{% url 'donor_recognition' %}"
+            class="portal-link{% if active_nav == 'recognition' %} active{% endif %}"
+            {% if active_nav == 'recognition' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-medal"></i>
+            <span>Recognition &amp; Badges</span>
+        </a>
+        <a href="{% url 'donor_camp_list' %}"
+            class="portal-link{% if active_nav == 'camps' %} active{% endif %}"
+            {% if active_nav == 'camps' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-tent"></i>
+            <span>Donation Camps</span>
+        </a>
+        <a href="{% url 'donor_appointments' %}"
+            class="portal-link{% if active_nav == 'appointments' %} active{% endif %}"
+            {% if active_nav == 'appointments' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-calendar-check"></i>
+            <span>Appointments</span>
+        </a>
+        <a href="{% url 'donor_alert_list' %}"
+            class="portal-link{% if active_nav == 'alerts' %} active{% endif %}"
+            {% if active_nav == 'alerts' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-tower-broadcast"></i>
+            <span>Emergency Alerts</span>
+        </a>
+        <a href="{% url 'notification_inbox' %}" class="portal-link">
+            <i class="fa-solid fa-bell"></i>
+            <span>Notifications ({{ portal_unread_notifications_count }})</span>
+        </a>
+    </nav>
+
+    <div class="portal-sidebar-bottom">
+        <a href="{% url 'dashboard' %}" class="portal-link">
+            <i class="fa-solid fa-grip"></i>
+            <span>Member Hub</span>
+        </a>
+        <form method="POST" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="portal-link portal-logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Logout</span>
+            </button>
+        </form>
+    </div>
+</aside>

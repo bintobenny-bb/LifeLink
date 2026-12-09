@@ -1,0 +1,74 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Certificate Verification | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <main class="portal-main" style="max-width: 780px; margin: 2rem auto;">
+        <section class="donor-cert-sheet">
+            {% if is_valid %}
+            <div class="donor-cert-header">
+                <div>
+                    <span class="pill-badge green">QR VERIFICATION VALID</span>
+                    <h1 class="donor-cert-title">Verified Blood Donation Record</h1>
+                    <p style="margin:0;color:var(--muted);">Cryptographic token and record status validated against LifeLink registry.</p>
+                </div>
+                <div style="text-align:right;">
+                    <span style="display:block;color:var(--muted);font-size:0.78rem;">Certificate No.</span>
+                    <strong class="mono-code">{{ record.certificate_number }}</strong>
+                </div>
+            </div>
+
+            <div class="portal-profile-grid">
+                <div class="portal-kv">
+                    <span>Donor Name</span>
+                    <strong>{{ donor.user.get_full_name|default:donor.user.username }}</strong>
+                </div>
+                <div class="portal-kv">
+                    <span>Blood Group</span>
+                    <strong>{{ donor.get_blood_group_display }}</strong>
+                </div>
+                <div class="portal-kv">
+                    <span>Donation Type</span>
+                    <strong>{{ record.get_donation_type_display }} ({{ record.units_donated }} u)</strong>
+                </div>
+                <div class="portal-kv">
+                    <span>Donation Date</span>
+                    <strong>{{ record.donation_date|date:"d M Y" }}</strong>
+                </div>
+                <div class="portal-kv">
+                    <span>Issuing Hospital</span>
+                    <strong>{{ record.hospital.hospital_name }} ({{ record.hospital.registration_number }})</strong>
+                </div>
+                <div class="portal-kv">
+                    <span>Verification Signature</span>
+                    <strong class="mono-code">{{ verification_signature }}</strong>
+                </div>
+            </div>
+            {% else %}
+            <div class="donor-cert-header">
+                <div>
+                    <span class="pill-badge red">VERIFICATION FAILED</span>
+                    <h1 class="donor-cert-title">Invalid or Unverified Donation Record</h1>
+                    <p style="margin:0;color:var(--muted);">This QR verification token does not match an active verified donation certificate.</p>
+                </div>
+            </div>
+            {% endif %}
+        </section>
+    </main>
+</body>
+
+</html>

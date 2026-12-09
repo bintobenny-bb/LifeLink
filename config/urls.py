@@ -10,6 +10,11 @@ urlpatterns = [
     path("donors/", include("donors.urls")),
     path("patients/", include("patients.urls")),
     path("hospitals/", include("hospitals.urls")),
+    path("notifications/", include("notifications.urls")),
+    path("i18n/", include("django.conf.urls.i18n")),
+    path("manifest.json", views.pwa_manifest, name="pwa_manifest"),
+    path("sw.js", views.pwa_service_worker, name="pwa_service_worker"),
+    path("offline/", views.pwa_offline, name="pwa_offline"),
     path("lifelink-admin/", views.admin_dashboard, name="admin_dashboard"),
     path("lifelink-admin/hospitals/",
          views.hospital_management, name="hospital_management"),
@@ -165,6 +170,51 @@ urlpatterns = [
         "lifelink-admin/reports/",
         views.reports_analytics,
         name="reports_analytics",
+    ),
+    path(
+        "lifelink-admin/ai-insights/",
+        views.ai_insights,
+        name="ai_insights",
+    ),
+    path(
+        "lifelink-admin/ai-insights/notify/",
+        views.ai_insights_notify,
+        name="ai_insights_notify",
+    ),
+    path(
+        "lifelink-admin/inventory/alerts/",
+        views.admin_critical_stock_alerts,
+        name="admin_critical_stock_alerts",
+    ),
+    path(
+        "lifelink-admin/emergencies/",
+        views.emergency_management,
+        name="emergency_management",
+    ),
+    path(
+        "lifelink-admin/emergencies/launch/<int:request_id>/",
+        views.emergency_launch,
+        name="emergency_launch",
+    ),
+    path(
+        "lifelink-admin/emergencies/<int:broadcast_id>/",
+        views.emergency_detail,
+        name="emergency_detail",
+    ),
+    path(
+        "lifelink-admin/emergencies/<int:broadcast_id>/escalate/",
+        views.emergency_escalate,
+        name="emergency_escalate",
+    ),
+    path(
+        "lifelink-admin/hospitals/<int:hospital_id>/certificate/",
+        views.hospital_certificate_download,
+        name="hospital_certificate_download",
+    ),
+    path(
+        "lifelink-admin/audit-logs/",
+        views.audit_logs,
+        name="audit_logs",
     ),
     path(
         "lifelink-admin/settings/",

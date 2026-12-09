@@ -1,63 +1,369 @@
-{% extends "base.html" %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
 
-{% block title %}Donor Dashboard | LifeLink{% endblock %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donor Dashboard | LifeLink</title>
 
-{% block content %}
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
 
-<section class="dashboard-section">
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="dashboard" %}
 
-    <div class="dashboard-welcome">
-        <span class="hero-label">DONOR DASHBOARD</span>
-        <h1>Welcome, {{ request.user.username }}!</h1>
-        <p>Thank you for being part of the LifeLink donor community.</p>
-    </div>
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Donor Self-Service Dashboard</h1>
+                    <p>Manage your availability, check donation eligibility, track verified donations, and respond to urgent needs.</p>
+                </div>
 
-    <div class="dashboard-options">
+                <div class="portal-user-chip">
+                    <div class="portal-avatar">{{ donor.blood_group }}</div>
+                    <div>
+                        <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                        <small>
+                            <span class="donor-availability-pill {% if donor.is_available %}available{% else %}unavailable{% endif %}">
+                                {% if donor.is_available %}Available to Donate{% else %}Currently Unavailable{% endif %}
+                            </span>
+                        </small>
+                    </div>
+                </div>
+            </header>
 
-        <div class="dashboard-card">
-            <div class="dashboard-icon">🩸</div>
-            <h2>Your Blood Group</h2>
-            <p>
-                Your registered blood group is
-                <strong>{{ donor.blood_group }}</strong>.
-            </p>
-        </div>
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
 
-        <div class="dashboard-card">
-            <div class="dashboard-icon">📍</div>
-            <h2>Your Location</h2>
-            <p>
-                {{ donor.city }}, {{ donor.district }},
-                {{ donor.state }} - {{ donor.postal_code }}
-            </p>
-        </div>
+            <section class="portal-banner">
+                <div>
+                    <h2>Welcome back, {{ request.user.get_full_name|default:request.user.username }}</h2>
+                    <p>
+                        Blood Group: <strong>{{ donor.get_blood_group_display }}</strong> &middot;
+                        Location: {{ donor.city }}, {{ donor.district }}, {{ donor.state }}
+                    </p>
+                </div>
+                <div class="portal-banner-actions">
+                    <form method="POST" action="{% url 'donor_availability_toggle' %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="banner-light-btn">
+                            <i class="fa-solid fa-power-off" aria-hidden="true"></i>
+                            {% if donor.is_available %}Mark Unavailable{% else %}Mark Available{% endif %}
+                        </button>
+                    </form>
+                    <a href="{% url 'donor_profile_edit' %}" class="banner-outline-btn">
+                        <i class="fa-solid fa-user-pen" aria-hidden="true"></i> Edit Profile &amp; Consents
+                    </a>
+                </div>
+            </section>
 
-        <div class="dashboard-card">
-            <div class="dashboard-icon">❤️</div>
-            <h2>Donation Availability</h2>
-            <p>
-                {% if donor.is_available %}
-                You are currently marked as available.
+            <section class="portal-stats-grid" aria-label="Donor overview statistics">
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Blood Group</p>
+                        <h2>{{ donor.blood_group }}</h2>
+                    </div>
+                </div>
+
+                <a href="{% url 'donor_eligibility' %}" class="portal-stat-card" style="text-decoration:none;color:inherit;">
+                    <div class="portal-stat-icon {% if eligibility.is_eligible %}green{% else %}purple{% endif %}">
+                        <i class="fa-solid fa-heart-circle-check"></i>
+                    </div>
+                    <div>
+                        <p>Eligibility Status</p>
+                        <h2 style="font-size:1.15rem;">{{ eligibility.status_label }}</h2>
+                    </div>
+                </a>
+
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-calendar-check"></i></div>
+                    <div>
+                        <p>Last Verified Donation</p>
+                        <h2 style="font-size:1.15rem;">
+                            {% if eligibility.last_donation_date %}
+                            {{ eligibility.last_donation_date|date:"d M Y" }}
+                            {% else %}
+                            None recorded
+                            {% endif %}
+                        </h2>
+                    </div>
+                </div>
+
+                <a href="{% url 'donor_donation_history' %}" class="portal-stat-card" style="text-decoration:none;color:inherit;">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-award"></i></div>
+                    <div>
+                        <p>Verified Donations ({{ total_units_donated }} u)</p>
+                        <h2>{{ verified_donations_count }}</h2>
+                    </div>
+                </a>
+            </section>
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Donation Eligibility Overview</h2>
+                            <p>Next estimated eligible date and configured deferral summary</p>
+                        </div>
+                        <a href="{% url 'donor_eligibility' %}" class="portal-text-link">Check By Type →</a>
+                    </div>
+
+                    <div class="donor-eligibility-callout {% if eligibility.is_eligible %}is-eligible{% else %}is-deferred{% endif %}">
+                        <div>
+                            <h3>{{ eligibility.status_label }} ({{ eligibility.target_donation_type_label }})</h3>
+                            <p>
+                                {% if eligibility.is_eligible %}
+                                Eligible as of {{ eligibility.as_of_date|date:"d M Y" }} based on a {{ eligibility.required_interval_days }}-day guideline interval.
+                                {% elif eligibility.next_eligible_date %}
+                                Next estimated eligible date: <strong>{{ eligibility.next_eligible_date|date:"d M Y" }}</strong> ({{ eligibility.days_remaining }} day{{ eligibility.days_remaining|pluralize }} remaining).
+                                {% else %}
+                                Currently outside configured age bounds ({{ eligibility.rules.MIN_AGE_YEARS }}-{{ eligibility.rules.MAX_AGE_YEARS }} years).
+                                {% endif %}
+                            </p>
+                        </div>
+                        <span class="pill-badge {% if eligibility.is_eligible %}green{% else %}orange{% endif %}">
+                            {% if eligibility.is_eligible %}Ready{% else %}{{ eligibility.days_remaining }}d left{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="portal-profile-grid">
+                        <div class="portal-kv">
+                            <span>Availability Status</span>
+                            <strong>{% if donor.is_available %}Available{% else %}Unavailable{% endif %}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Availability Updated</span>
+                            <strong>
+                                {% if donor.availability_updated_at %}
+                                {{ donor.availability_updated_at|date:"d M Y, h:i A" }}
+                                {% else %}
+                                Initial registration
+                                {% endif %}
+                            </strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Contact Consent</span>
+                            <strong>{% if donor.contact_consent %}Granted{% else %}Not granted{% endif %}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Location-Sharing Consent</span>
+                            <strong>{% if donor.location_sharing_consent %}Enabled{% else %}Disabled{% endif %}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Phone Number</span>
+                            <strong>{{ request.user.phone_number|default:"Not provided" }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>City / District</span>
+                            <strong>{{ donor.city }}, {{ donor.district }}</strong>
+                        </div>
+                    </div>
+
+                    <div class="donor-disclaimer-box" role="note">
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        {{ eligibility.disclaimer }}
+                    </div>
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Notifications</h2>
+                            <p>{{ unread_notifications_count }} unread update{{ unread_notifications_count|pluralize }}</p>
+                        </div>
+                        <a href="{% url 'notification_inbox' %}" class="portal-text-link">Open Inbox →</a>
+                    </div>
+
+                    <div class="notif-list">
+                        {% for item in recent_notifications %}
+                        <div class="notif-item{% if not item.is_read %} unread{% endif %}">
+                            <div class="notif-item-head">
+                                <strong>{{ item.title }}</strong>
+                                <span class="pill-badge {% if item.is_read %}gray{% else %}red{% endif %}">
+                                    {{ item.get_notification_type_display }}
+                                </span>
+                            </div>
+                            <p>{{ item.message }}</p>
+                            <small>{{ item.created_at|date:"d M Y, h:i A" }}</small>
+                        </div>
+                        {% empty %}
+                        <p class="portal-empty">No notifications yet. Donor alerts and reminders will appear here.</p>
+                        {% endfor %}
+                    </div>
+                </article>
+            </section>
+
+            {% if pending_alerts %}
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Incoming Emergency Donor Alerts ({{ pending_alerts_count }})</h2>
+                        <p>Verified hospitals requesting an urgent response for compatible donors</p>
+                    </div>
+                    <a href="{% url 'donor_alert_list' %}" class="portal-text-link">All Alerts →</a>
+                </div>
+
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Hospital</th>
+                                <th>Message</th>
+                                <th>Respond</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for alert in pending_alerts %}
+                            <tr>
+                                <td>
+                                    <strong>{{ alert.hospital.hospital_name }}</strong>
+                                    <small style="display:block;color:var(--muted);">{{ alert.hospital.city }}, {{ alert.hospital.district }}</small>
+                                </td>
+                                <td>{{ alert.message }}</td>
+                                <td>
+                                    <form method="POST" action="{% url 'donor_alert_respond' alert.id %}" style="display:flex;gap:8px;flex-wrap:wrap;margin:0;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="dashboard">
+                                        <button type="submit" name="response_status" value="ACCEPTED" class="portal-primary-btn">
+                                            Accept
+                                        </button>
+                                        <button type="submit" name="response_status" value="DECLINED" class="portal-secondary-btn">
+                                            Decline
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Nearby Emergency &amp; Urgent Requests</h2>
+                        <p>Open emergency and urgent requests compatible with blood group {{ donor.get_blood_group_display }}</p>
+                    </div>
+                </div>
+
+                {% if nearby_requests %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units Needed</th>
+                                <th>Priority</th>
+                                <th>Hospital / Area</th>
+                                <th>Required By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in nearby_requests %}
+                            <tr>
+                                <td><span class="mono-code">{{ item.request.request_number }}</span></td>
+                                <td><span class="pill-badge red">{{ item.request.get_blood_group_display }}</span></td>
+                                <td>{{ item.request.get_component_display }}</td>
+                                <td><strong>{{ item.request.units_required }}</strong></td>
+                                <td>
+                                    <span class="pill-badge {% if item.request.priority == 'EMERGENCY' %}red{% else %}orange{% endif %}">
+                                        {{ item.request.get_priority_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <strong>{{ item.hospital_name }}</strong>
+                                    <small style="display:block;color:var(--muted);">
+                                        {{ item.city }}, {{ item.district }}
+                                        {% if item.distance_km is not None %} &middot; {{ item.distance_km }} km{% endif %}
+                                    </small>
+                                </td>
+                                <td>{{ item.request.required_by|date:"d M Y, h:i A" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
                 {% else %}
-                You are currently marked as unavailable.
+                <p class="portal-empty">No nearby emergency or urgent compatible blood requests at the moment.</p>
                 {% endif %}
-            </p>
-        </div>
+            </section>
 
-        <div class="dashboard-card">
-            <div class="dashboard-icon">👤</div>
-            <h2>Donor Profile</h2>
-            <p>Your donor profile has been successfully registered with LifeLink.</p>
-        </div>
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Recent Donation History</h2>
+                        <p>{{ total_donations }} recorded donation{{ total_donations|pluralize }} linked to your profile</p>
+                    </div>
+                    <a href="{% url 'donor_donation_history' %}" class="portal-text-link">View Full History →</a>
+                </div>
 
+                {% if recent_donations %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Hospital</th>
+                                <th>Donation Type</th>
+                                <th>Units</th>
+                                <th>Verification</th>
+                                <th>Certificate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rec in recent_donations %}
+                            <tr>
+                                <td>{{ rec.donation_date|date:"d M Y" }}</td>
+                                <td>{{ rec.hospital.hospital_name }}</td>
+                                <td>{{ rec.get_donation_type_display }}</td>
+                                <td><strong>{{ rec.units_donated }}</strong></td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if rec.verification_status == 'VERIFIED' %}green
+                                        {% elif rec.verification_status == 'REJECTED' %}red
+                                        {% elif rec.verification_status == 'DEFERRED' %}orange
+                                        {% else %}blue{% endif %}">
+                                        {{ rec.get_verification_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if rec.is_certificate_available %}
+                                    <a href="{% url 'donor_donation_certificate' rec.id %}" class="portal-secondary-btn">
+                                        View Certificate
+                                    </a>
+                                    {% else %}
+                                    <span style="color:var(--muted);font-size:0.84rem;">Pending verification</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No donation records have been logged yet.</p>
+                {% endif %}
+            </section>
+        </main>
     </div>
+</body>
 
-    <div class="dashboard-logout">
-        <a href="{% url 'dashboard' %}" class="dashboard-btn">
-            Back to Main Dashboard
-        </a>
-    </div>
-
-</section>
-
-{% endblock %}
+</html>

@@ -1,0 +1,147 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if is_edit %}Edit Blood Batch{% else %}Add Blood Stock{% endif %} | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav=is_edit|yesno:"inventory,inventory_add" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>{% if is_edit %}Edit Inventory Batch {{ item.batch_number }}{% else %}Add Blood Stock Batch{% endif %}</h1>
+                    <p>Only tested, non-expired batches with cleared screening and positive units can be marked Available.</p>
+                </div>
+                <a href="{% if is_edit %}{% url 'hospital_inventory_detail' item.id %}{% else %}{% url 'hospital_inventory_list' %}{% endif %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-arrow-left"></i> Back
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Batch Details</h2>
+                        <p>Hospital: {{ hospital.hospital_name }} ({{ hospital.registration_number }})</p>
+                    </div>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="hospital-form-errors" role="alert">
+                    <strong>Please review the validation errors below:</strong>
+                    {{ form.non_field_errors }}
+                </div>
+                {% endif %}
+
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    <div class="portal-form-grid">
+                        <div class="portal-field">
+                            <label for="{{ form.blood_group.id_for_label }}">Blood Group</label>
+                            {{ form.blood_group }}
+                            {% if form.blood_group.errors %}
+                            <div class="hospital-field-error">{{ form.blood_group.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.component.id_for_label }}">Component</label>
+                            {{ form.component }}
+                            {% if form.component.errors %}
+                            <div class="hospital-field-error">{{ form.component.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.batch_number.id_for_label }}">Batch Number</label>
+                            {{ form.batch_number }}
+                            {% if form.batch_number.errors %}
+                            <div class="hospital-field-error">{{ form.batch_number.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.units_available.id_for_label }}">Units Available</label>
+                            {{ form.units_available }}
+                            {% if form.units_available.errors %}
+                            <div class="hospital-field-error">{{ form.units_available.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.collection_date.id_for_label }}">Collection Date</label>
+                            {{ form.collection_date }}
+                            {% if form.collection_date.errors %}
+                            <div class="hospital-field-error">{{ form.collection_date.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.expiry_date.id_for_label }}">Expiry Date</label>
+                            {{ form.expiry_date }}
+                            {% if form.expiry_date.errors %}
+                            <div class="hospital-field-error">{{ form.expiry_date.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.testing_status.id_for_label }}">Testing Status</label>
+                            {{ form.testing_status }}
+                            {% if form.testing_status.errors %}
+                            <div class="hospital-field-error">{{ form.testing_status.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.inventory_status.id_for_label }}">Inventory Status</label>
+                            {{ form.inventory_status }}
+                            {% if form.inventory_status.errors %}
+                            <div class="hospital-field-error">{{ form.inventory_status.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field full">
+                            <label for="{{ form.storage_location.id_for_label }}">Storage Location</label>
+                            {{ form.storage_location }}
+                            {% if form.storage_location.errors %}
+                            <div class="hospital-field-error">{{ form.storage_location.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="portal-form-actions">
+                        <button type="submit" class="portal-primary-btn">
+                            <i class="fa-solid fa-check"></i>
+                            {% if is_edit %}Save Batch Changes{% else %}Add Inventory Batch{% endif %}
+                        </button>
+                        <a href="{% url 'hospital_inventory_list' %}" class="portal-secondary-btn">Cancel</a>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

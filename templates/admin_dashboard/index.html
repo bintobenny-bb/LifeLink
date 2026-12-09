@@ -51,6 +51,25 @@
                 <p>Monitor live blood inventory, hospital verifications, urgent blood requests, donors, and patient operations.</p>
             </section>
 
+            {% if active_emergency_count %}
+            <section class="table-card" style="margin-bottom: 20px; border-left: 5px solid #d62839; background: #fff8f8;">
+                <div class="card-header">
+                    <div>
+                        <h3 style="color: #ad1728;">Active Emergency Broadcasts ({{ active_emergency_count }})</h3>
+                        <p>Urgent cases currently coordinated across verified hospital networks and consented donors.</p>
+                    </div>
+                    <a href="{% url 'emergency_management' %}" class="primary-btn">Open Emergency Center</a>
+                </div>
+                <div class="blood-chips" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+                    {% for eb in active_emergency_broadcasts %}
+                    <a href="{% url 'emergency_detail' eb.id %}" class="details-btn">
+                        {{ eb.blood_request.request_number }} &middot; {{ eb.blood_request.get_blood_group_display }} ({{ eb.get_status_display }})
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
             <!-- Core KPIs -->
             <section class="overview-kpis" aria-label="Key operational statistics">
                 <a href="{% url 'donor_management' %}" class="stat-card stat-card-link">
@@ -254,6 +273,47 @@
                         </table>
                     </div>
                 </article>
+            </section>
+
+            <section class="analytics-card" style="margin-top: 20px;">
+                <div class="analytics-card-header">
+                    <div>
+                        <h2>AI Insights: Predicted Demand &amp; Shortage Risk</h2>
+                        <p>{{ ai_insights_summary.evaluation.reliability_label }} &middot; {{ ai_insights_summary.disclaimer }}</p>
+                    </div>
+                    <a href="{% url 'ai_insights' %}" class="analytics-card-link">Open Full AI Insights →</a>
+                </div>
+
+                {% if ai_insights_summary.shortage_alerts %}
+                <div class="hospital-table-wrapper">
+                    <table class="hospital-table">
+                        <thead>
+                            <tr>
+                                <th>Blood Group</th>
+                                <th>Recent vs Prior 30d</th>
+                                <th>Predicted Demand</th>
+                                <th>Current Stock</th>
+                                <th>Shortage Risk</th>
+                                <th>Recommended Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in ai_insights_summary.shortage_alerts|slice:":5" %}
+                            <tr>
+                                <td><strong>{{ row.blood_group }}</strong></td>
+                                <td>{{ row.recent_30d_units }}u vs {{ row.prior_30d_units }}u</td>
+                                <td><strong>{{ row.predicted_demand }} u</strong></td>
+                                <td>{{ row.current_stock }} u</td>
+                                <td><span class="pill-badge red">{{ row.shortage_risk_label }}</span></td>
+                                <td>{{ row.recommendation }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">No predicted blood group shortages based on currently recorded demand history.</p>
+                {% endif %}
             </section>
         </main>
     </div>

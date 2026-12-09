@@ -31,6 +31,4 @@ class NotificationAdmin(admin.ModelAdmin):
         'created_at',
     )
 
-    date_hierarchy = 'created_at'
-
     ordering = ('-created_at',)

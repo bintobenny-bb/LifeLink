@@ -1,0 +1,169 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blood Stock Transfers | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="transfers" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Hospital-to-Hospital Stock Transfers</h1>
+                    <p>Request cleared blood units from verified partner hospitals and approve outgoing stock transfers.</p>
+                </div>
+                <a href="{% url 'hospital_inventory_list' %}" class="portal-secondary-btn">Hospital Inventory</a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Request Stock From Verified Partner Hospital</h2>
+                        <p>Approvals atomically transfer cleared unreserved units and update both inventories</p>
+                    </div>
+                </div>
+
+                {% if available_partner_batches %}
+                <form method="POST">
+                    {% csrf_token %}
+                    <div class="portal-form-grid">
+                        <div class="portal-field full">
+                            <label for="id_source_batch">Partner Available Batch</label>
+                            <select id="id_source_batch" name="source_batch_id" required>
+                                {% for batch in available_partner_batches %}
+                                <option value="{{ batch.id }}">
+                                    {{ batch.hospital.hospital_name }} &middot; {{ batch.batch_number }} &middot; {{ batch.get_blood_group_display }} {{ batch.get_component_display }} ({{ batch.unreserved_units }} free u, exp {{ batch.expiry_date|date:"d M Y" }})
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="portal-field">
+                            <label for="id_units_requested">Units to Request</label>
+                            <input type="number" id="id_units_requested" name="units_requested" min="1" value="1" required>
+                        </div>
+                        <div class="portal-field">
+                            <label for="id_transfer_notes">Notes</label>
+                            <input type="text" id="id_transfer_notes" name="notes" placeholder="Urgent inter-hospital replenishment...">
+                        </div>
+                    </div>
+                    <div class="portal-form-actions">
+                        <button type="submit" class="portal-primary-btn">Submit Transfer Request</button>
+                    </div>
+                </form>
+                {% else %}
+                <p class="portal-empty">No cleared unreserved batches are available at partner hospitals right now.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Incoming Requests (Your Stock)</h2>
+                            <p>Requests from partner hospitals needing your batches</p>
+                        </div>
+                    </div>
+
+                    {% if incoming_transfers %}
+                    <div class="portal-table-wrap">
+                        <table class="portal-table">
+                            <thead>
+                                <tr>
+                                    <th>To Hospital</th>
+                                    <th>Batch &amp; Units</th>
+                                    <th>Status</th>
+                                    <th>Decision</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in incoming_transfers %}
+                                <tr>
+                                    <td><strong>{{ t.destination_hospital.hospital_name }}</strong></td>
+                                    <td><span class="mono-code">{{ t.source_batch.batch_number }}</span> &middot; {{ t.units_requested }}u</td>
+                                    <td><span class="pill-badge {% if t.status == 'COMPLETED' %}green{% elif t.status == 'PENDING' %}orange{% else %}red{% endif %}">{{ t.get_status_display }}</span></td>
+                                    <td>
+                                        {% if t.status == 'PENDING' %}
+                                        <form method="POST" action="{% url 'hospital_transfer_action' t.id %}" style="display:flex;gap:6px;margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" name="action" value="APPROVE" class="hospital-success-btn">Approve</button>
+                                            <button type="submit" name="action" value="REJECT" class="portal-danger-btn">Reject</button>
+                                        </form>
+                                        {% else %}
+                                        <small style="color:var(--muted);">{{ t.completed_at|date:"d M Y"|default:"Closed" }}</small>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="portal-empty">No incoming stock transfer requests.</p>
+                    {% endif %}
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Outgoing Requests (Transfer History)</h2>
+                            <p>Your requests submitted to partner hospitals</p>
+                        </div>
+                    </div>
+
+                    {% if outgoing_transfers %}
+                    <div class="portal-table-wrap">
+                        <table class="portal-table">
+                            <thead>
+                                <tr>
+                                    <th>From Hospital</th>
+                                    <th>Source Batch</th>
+                                    <th>Units</th>
+                                    <th>Status</th>
+                                    <th>New Batch</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in outgoing_transfers %}
+                                <tr>
+                                    <td><strong>{{ t.source_hospital.hospital_name }}</strong></td>
+                                    <td><span class="mono-code">{{ t.source_batch.batch_number }}</span></td>
+                                    <td>{{ t.units_requested }}u</td>
+                                    <td><span class="pill-badge {% if t.status == 'COMPLETED' %}green{% elif t.status == 'PENDING' %}orange{% else %}red{% endif %}">{{ t.get_status_display }}</span></td>
+                                    <td>{% if t.destination_batch %}<span class="mono-code">{{ t.destination_batch.batch_number }}</span>{% else %}-{% endif %}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="portal-empty">No outgoing stock transfer requests submitted yet.</p>
+                    {% endif %}
+                </article>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

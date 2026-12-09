@@ -1,0 +1,101 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Critical Stock Alerts</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="inventory" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Critical Stock Threshold Alerts</h1>
+                    <p>Monitor verified hospital blood levels against configured critical minimums and dispatch automated alerts.</p>
+                </div>
+
+                <form method="POST" style="margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="primary-btn">
+                        <i class="fa-solid fa-bell"></i> Dispatch Critical Stock Alerts
+                    </button>
+                </form>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="table-card" style="margin-bottom: 24px;">
+                <div class="card-header">
+                    <div>
+                        <h3>Configured Critical Stock Thresholds (Units)</h3>
+                        <p>Configurable per blood group via environment / Django settings</p>
+                    </div>
+                </div>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                    {% for bg, limit in thresholds %}
+                    <span class="badge">{{ bg }}: &le; {{ limit }} units</span>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="table-card">
+                <div class="card-header">
+                    <div>
+                        <h3>Verified Hospitals Below Critical Threshold ({{ hospital_alerts|length }})</h3>
+                        <p>Blood groups with cleared unreserved units at or below configured thresholds</p>
+                    </div>
+                </div>
+
+                {% if hospital_alerts %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Hospital</th>
+                                <th>District</th>
+                                <th>Low / Empty Blood Groups</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in hospital_alerts %}
+                            <tr>
+                                <td><strong>{{ row.hospital.hospital_name }}</strong></td>
+                                <td>{{ row.hospital.district }}</td>
+                                <td>
+                                    {% for g in row.low_groups %}
+                                    <span class="badge">{{ g.blood_group }}: {{ g.units }}u (min {{ g.threshold }}u)</span>
+                                    {% endfor %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">All verified hospitals are currently above critical stock thresholds.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

@@ -1,0 +1,188 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donation Appointments | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="appointments" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Blood Donation Appointments</h1>
+                    <p>Book a preferred donation time slot at a verified LifeLink hospital blood bank.</p>
+                </div>
+                <a href="{% url 'donor_eligibility' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-heart-circle-check"></i> Check Eligibility
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Book a New Appointment</h2>
+                            <p>Max {{ slot_capacity }} bookings per time slot per hospital</p>
+                        </div>
+                    </div>
+
+                    {% if form.non_field_errors %}
+                    <div class="donor-form-errors" role="alert">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <form method="POST" novalidate>
+                        {% csrf_token %}
+                        <div class="portal-form-grid">
+                            <div class="portal-field full">
+                                <label for="{{ form.hospital.id_for_label }}">Verified Hospital</label>
+                                {{ form.hospital }}
+                                {% if form.hospital.errors %}
+                                <div class="donor-field-error">{{ form.hospital.errors|join:", " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="portal-field">
+                                <label for="{{ form.appointment_date.id_for_label }}">Appointment Date</label>
+                                {{ form.appointment_date }}
+                                {% if form.appointment_date.errors %}
+                                <div class="donor-field-error">{{ form.appointment_date.errors|join:", " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="portal-field">
+                                <label for="{{ form.time_slot.id_for_label }}">Time Slot</label>
+                                {{ form.time_slot }}
+                                {% if form.time_slot.errors %}
+                                <div class="donor-field-error">{{ form.time_slot.errors|join:", " }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="portal-field">
+                                <label for="{{ form.donation_type.id_for_label }}">Donation Type</label>
+                                {{ form.donation_type }}
+                            </div>
+
+                            <div class="portal-field">
+                                <label for="{{ form.notes.id_for_label }}">Notes</label>
+                                {{ form.notes }}
+                            </div>
+                        </div>
+
+                        <div class="portal-form-actions">
+                            <button type="submit" class="portal-primary-btn">Book Appointment</button>
+                        </div>
+                    </form>
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Available Slot Preview ({{ preview_date|date:"d M Y" }})</h2>
+                            <p>Check open slot capacity by hospital and date</p>
+                        </div>
+                    </div>
+
+                    <form method="GET" class="portal-filter-form">
+                        <input type="date" name="date" value="{{ preview_date|date:'Y-m-d' }}" aria-label="Preview slot date">
+                        <button type="submit" class="portal-secondary-btn">Check Date</button>
+                    </form>
+
+                    {% for entry in hospital_slots %}
+                    <div style="margin-bottom: 0.9rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border);">
+                        <strong style="display:block;color:var(--navy);margin-bottom:0.35rem;">{{ entry.hospital.hospital_name }} ({{ entry.hospital.city }})</strong>
+                        <div class="blood-chips">
+                            {% for slot in entry.slots %}
+                            <span class="pill-badge {% if slot.remaining > 0 %}green{% else %}gray{% endif %}">
+                                {{ slot.value }}: {{ slot.remaining }} left
+                            </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="portal-empty">No verified hospitals listed yet.</p>
+                    {% endfor %}
+                </article>
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Your Appointments</h2>
+                        <p>View booked, completed, or cancelled donation visits</p>
+                    </div>
+                </div>
+
+                {% if appointments %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Time Slot</th>
+                                <th>Hospital</th>
+                                <th>Donation Type</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for appt in appointments %}
+                            <tr>
+                                <td><strong>{{ appt.appointment_date|date:"d M Y" }}</strong></td>
+                                <td>{{ appt.get_time_slot_display }}</td>
+                                <td>{{ appt.hospital.hospital_name }}</td>
+                                <td>{{ appt.get_donation_type_display }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if appt.status == 'BOOKED' %}blue
+                                        {% elif appt.status == 'COMPLETED' %}green
+                                        {% else %}gray{% endif %}">
+                                        {{ appt.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if appt.status == 'BOOKED' %}
+                                    <form method="POST" action="{% url 'donor_appointment_cancel' appt.id %}" style="margin:0;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="portal-danger-btn">Cancel</button>
+                                    </form>
+                                    {% else %}
+                                    -
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">You have no donation appointments booked yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

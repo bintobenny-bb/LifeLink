@@ -1,0 +1,274 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Donor Profile | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="profile" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Edit Donor Profile &amp; Consents</h1>
+                    <p>Keep your contact details, location, donation availability, and privacy preferences up to date.</p>
+                </div>
+                <a href="{% url 'donor_dashboard' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Personal &amp; Contact Information</h2>
+                        <p>Account: @{{ request.user.username }} ({{ request.user.email }})</p>
+                    </div>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="donor-form-errors" role="alert">
+                    {{ form.non_field_errors }}
+                </div>
+                {% endif %}
+
+                <form method="POST" novalidate>
+                    {% csrf_token %}
+
+                    <div class="portal-form-grid">
+                        <div class="portal-field">
+                            <label for="{{ form.first_name.id_for_label }}">First Name</label>
+                            {{ form.first_name }}
+                            {% if form.first_name.errors %}
+                            <div class="donor-field-error">{{ form.first_name.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.last_name.id_for_label }}">Last Name</label>
+                            {{ form.last_name }}
+                            {% if form.last_name.errors %}
+                            <div class="donor-field-error">{{ form.last_name.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.phone_number.id_for_label }}">Phone Number</label>
+                            {{ form.phone_number }}
+                            {% if form.phone_number.errors %}
+                            <div class="donor-field-error">{{ form.phone_number.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.date_of_birth.id_for_label }}">Date of Birth</label>
+                            {{ form.date_of_birth }}
+                            {% if form.date_of_birth.errors %}
+                            <div class="donor-field-error">{{ form.date_of_birth.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.gender.id_for_label }}">Gender</label>
+                            {{ form.gender }}
+                            {% if form.gender.errors %}
+                            <div class="donor-field-error">{{ form.gender.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.blood_group.id_for_label }}">Blood Group</label>
+                            {{ form.blood_group }}
+                            {% if form.blood_group.errors %}
+                            <div class="donor-field-error">{{ form.blood_group.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field full">
+                            <label for="{{ form.address.id_for_label }}">Address</label>
+                            {{ form.address }}
+                            {% if form.address.errors %}
+                            <div class="donor-field-error">{{ form.address.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.city.id_for_label }}">City</label>
+                            {{ form.city }}
+                            {% if form.city.errors %}
+                            <div class="donor-field-error">{{ form.city.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.district.id_for_label }}">District</label>
+                            {{ form.district }}
+                            {% if form.district.errors %}
+                            <div class="donor-field-error">{{ form.district.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.state.id_for_label }}">State</label>
+                            {{ form.state }}
+                            {% if form.state.errors %}
+                            <div class="donor-field-error">{{ form.state.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field">
+                            <label for="{{ form.postal_code.id_for_label }}">Postal Code</label>
+                            {{ form.postal_code }}
+                            {% if form.postal_code.errors %}
+                            <div class="donor-field-error">{{ form.postal_code.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="portal-field full">
+                            <label>Availability &amp; Privacy Consents</label>
+                            <div class="donor-checkbox-grid">
+                                <label class="donor-checkbox-card" for="{{ form.is_available.id_for_label }}">
+                                    {{ form.is_available }}
+                                    <div>
+                                        <strong>Available to Donate</strong>
+                                        <small>Show your profile as ready for donation coordination.</small>
+                                    </div>
+                                </label>
+
+                                <label class="donor-checkbox-card" for="{{ form.contact_consent.id_for_label }}">
+                                    {{ form.contact_consent }}
+                                    <div>
+                                        <strong>Contact Consent</strong>
+                                        <small>Allow authorized hospitals/admins to reach out for urgent needs.</small>
+                                    </div>
+                                </label>
+
+                                <label class="donor-checkbox-card" for="{{ form.location_sharing_consent.id_for_label }}">
+                                    {{ form.location_sharing_consent }}
+                                    <div>
+                                        <strong>Location-Sharing Consent</strong>
+                                        <small>Use your pinned area to match nearby emergency requests.</small>
+                                    </div>
+                                </label>
+
+                                <label class="donor-checkbox-card" for="{{ form.public_recognition_opt_in.id_for_label }}">
+                                    {{ form.public_recognition_opt_in }}
+                                    <div>
+                                        <strong>Public Recognition Leaderboard</strong>
+                                        <small>Opt in to display your name and badge on the voluntary leaderboard.</small>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="portal-field full">
+                            <label>Map Location (Optional)</label>
+                            <div id="donor-map" style="height: 260px; width: 100%; border-radius: 12px; border: 1px solid var(--border); margin: 0.4rem 0 0.7rem;"></div>
+                            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                                <button type="button" id="donor-location-btn" class="portal-secondary-btn">
+                                    <i class="fa-solid fa-location-crosshairs"></i> Use Current Location
+                                </button>
+                                <span id="donor-location-status" style="color:var(--muted);font-size:0.84rem;">
+                                    {% if donor.latitude and donor.longitude %}
+                                    Saved coordinates: {{ donor.latitude }}, {{ donor.longitude }}
+                                    {% else %}
+                                    Click the map to update your optional coordinates.
+                                    {% endif %}
+                                </span>
+                            </div>
+                            {{ form.latitude }}
+                            {{ form.longitude }}
+                        </div>
+                    </div>
+
+                    <div class="portal-form-actions">
+                        <button type="submit" class="portal-primary-btn">
+                            <i class="fa-solid fa-check"></i> Save Profile Changes
+                        </button>
+                        <a href="{% url 'donor_dashboard' %}" class="portal-secondary-btn">Cancel</a>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+
+    <link href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            if (typeof maplibregl === "undefined") return;
+            const latInput = document.getElementById("id_latitude");
+            const lngInput = document.getElementById("id_longitude");
+            const status = document.getElementById("donor-location-status");
+            const startLat = parseFloat(latInput.value) || 10.8505;
+            const startLng = parseFloat(lngInput.value) || 76.2711;
+
+            const map = new maplibregl.Map({
+                container: "donor-map",
+                style: "https://tiles.openfreemap.org/styles/liberty",
+                center: [startLng, startLat],
+                zoom: latInput.value ? 12 : 7,
+            });
+            map.addControl(new maplibregl.NavigationControl(), "top-left");
+
+            let marker = null;
+            function setLocation(lat, lng) {
+                latInput.value = Number(lat).toFixed(6);
+                lngInput.value = Number(lng).toFixed(6);
+                if (!marker) {
+                    marker = new maplibregl.Marker({ draggable: true, color: "#d62839" })
+                        .setLngLat([lng, lat])
+                        .addTo(map);
+                    marker.on("dragend", function () {
+                        const pos = marker.getLngLat();
+                        setLocation(pos.lat, pos.lng);
+                    });
+                } else {
+                    marker.setLngLat([lng, lat]);
+                }
+                status.textContent = "Selected coordinates: " + latInput.value + ", " + lngInput.value;
+            }
+
+            if (latInput.value && lngInput.value) {
+                setLocation(startLat, startLng);
+            }
+
+            map.on("click", function (event) {
+                setLocation(event.lngLat.lat, event.lngLat.lng);
+            });
+
+            const locBtn = document.getElementById("donor-location-btn");
+            if (locBtn && navigator.geolocation) {
+                locBtn.addEventListener("click", function () {
+                    navigator.geolocation.getCurrentPosition(function (pos) {
+                        setLocation(pos.coords.latitude, pos.coords.longitude);
+                        map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 13 });
+                    });
+                });
+            }
+        });
+    </script>
+</body>
+
+</html>

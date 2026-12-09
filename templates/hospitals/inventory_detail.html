@@ -1,0 +1,315 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batch {{ item.batch_number }} | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="inventory" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Inventory Batch <span class="mono-code">{{ item.batch_number }}</span></h1>
+                    <p>{{ item.get_blood_group_display }} &middot; {{ item.get_component_display }} &middot; Managed by {{ hospital.hospital_name }}</p>
+                </div>
+                <div class="hospital-actions-inline">
+                    <a href="{% url 'hospital_inventory_list' %}" class="portal-secondary-btn">
+                        <i class="fa-solid fa-arrow-left"></i> All Inventory
+                    </a>
+                    {% if not is_discarded %}
+                    <a href="{% url 'hospital_inventory_edit' item.id %}" class="portal-primary-btn">
+                        <i class="fa-solid fa-pen-to-square"></i> Edit Batch
+                    </a>
+                    {% endif %}
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Batch Specifications</h2>
+                            <p>Collection, expiry, screening, and storage details</p>
+                        </div>
+                        <span class="pill-badge {% if is_effectively_available %}green{% elif is_discarded %}gray{% else %}orange{% endif %}">
+                            {% if is_effectively_available %}Live Public Stock{% else %}{{ item.get_inventory_status_display }}{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="portal-profile-grid">
+                        <div class="portal-kv">
+                            <span>Batch Number</span>
+                            <strong class="mono-code">{{ item.batch_number }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Blood Group</span>
+                            <strong>{{ item.get_blood_group_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Component</span>
+                            <strong>{{ item.get_component_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Units Available</span>
+                            <strong>{{ item.units_available }} (Free: {{ item.unreserved_units }}, Reserved: {{ item.units_reserved }})</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Collection Date</span>
+                            <strong>{{ item.collection_date|date:"d M Y" }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Expiry Date</span>
+                            <strong>
+                                {{ item.expiry_date|date:"d M Y" }}
+                                {% if is_expired %}<span class="pill-badge red">Expired</span>{% endif %}
+                            </strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Testing Status</span>
+                            <strong>{{ item.get_testing_status_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Inventory Status</span>
+                            <strong>{{ item.get_inventory_status_display }}</strong>
+                        </div>
+                        <div class="portal-kv full">
+                            <span>Storage Location</span>
+                            <strong>{{ item.storage_location|default:"Not specified" }}</strong>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Safety &amp; Stock Controls</h2>
+                            <p>Enforce testing clearance, quarantine, or permanent discard</p>
+                        </div>
+                    </div>
+
+                    {% if is_discarded %}
+                    <div class="hospital-alert-row is-danger">
+                        <div>
+                            <strong>Batch Permanently Discarded</strong>
+                            <small>Discarded inventory records are locked and cannot be edited or restored to active stock.</small>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="hospital-action-grid">
+                        <div class="hospital-action-box">
+                            <h3>Update Testing Clearance</h3>
+                            <p>Changing an Available batch away from Cleared automatically moves it into Quarantine.</p>
+                            <form method="POST" action="{% url 'hospital_inventory_testing' item.id %}" class="hospital-actions-inline">
+                                {% csrf_token %}
+                                <select name="testing_status" class="hospital-inline-select" aria-label="Testing status">
+                                    {% for value, label in testing_status_choices %}
+                                    <option value="{{ value }}" {% if item.testing_status == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="portal-primary-btn">Save Testing</button>
+                            </form>
+                        </div>
+
+                        <div class="hospital-action-box">
+                            <h3>Update Inventory Status</h3>
+                            <p>Available status requires cleared testing, non-expired stock, and at least 1 unit.</p>
+                            <div class="hospital-actions-inline">
+                                {% if item.inventory_status != 'AVAILABLE' %}
+                                <form method="POST" action="{% url 'hospital_inventory_status' item.id %}" style="margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="inventory_status" value="AVAILABLE">
+                                    <button type="submit" class="hospital-success-btn">
+                                        <i class="fa-solid fa-circle-check"></i> Mark Available
+                                    </button>
+                                </form>
+                                {% endif %}
+
+                                {% if item.inventory_status != 'QUARANTINED' %}
+                                <form method="POST" action="{% url 'hospital_inventory_status' item.id %}" style="margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="inventory_status" value="QUARANTINED">
+                                    <button type="submit" class="hospital-warning-btn">
+                                        <i class="fa-solid fa-shield-halved"></i> Quarantine
+                                    </button>
+                                </form>
+                                {% endif %}
+
+                                <form method="POST" action="{% url 'hospital_inventory_status' item.id %}"
+                                    class="portal-confirm-form"
+                                    data-confirm-title="Discard batch {{ item.batch_number }}?"
+                                    data-confirm-message="Discarded stock is permanently locked and cannot be restored to active inventory."
+                                    style="margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="inventory_status" value="DISCARDED">
+                                    <button type="submit" class="portal-danger-btn">
+                                        <i class="fa-solid fa-trash"></i> Discard Batch
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </article>
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Batch Allocation History</h2>
+                        <p>Reservations and clinical blood issues linked to batch {{ item.batch_number }}</p>
+                    </div>
+                </div>
+
+                {% if allocations %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Allocated</th>
+                                <th>Issued</th>
+                                <th>Status</th>
+                                <th>Crossmatch</th>
+                                <th>Reserved Until</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for alloc in allocations %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'hospital_request_detail' alloc.blood_request.id %}" class="mono-code">
+                                        {{ alloc.blood_request.request_number }}
+                                    </a>
+                                </td>
+                                <td><strong>{{ alloc.units_allocated }}</strong></td>
+                                <td>{{ alloc.units_issued }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if alloc.status == 'ISSUED' %}green
+                                        {% elif alloc.status == 'RESERVED' %}blue
+                                        {% else %}gray{% endif %}">
+                                        {{ alloc.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>{% if alloc.crossmatch_verified %}Verified{% else %}Pending{% endif %}</td>
+                                <td>{{ alloc.reserved_until|date:"d M Y, h:i A"|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No allocations have been recorded for this batch yet.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Stock Adjustment History</h2>
+                        <p>Audit trail of reservations, expiries, releases, and physical deductions</p>
+                    </div>
+                </div>
+
+                {% if adjustment_logs %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Action</th>
+                                <th>Available Change</th>
+                                <th>Reserved Change</th>
+                                <th>Request</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in adjustment_logs %}
+                            <tr>
+                                <td>{{ log.created_at|date:"d M Y, h:i A" }}</td>
+                                <td><span class="pill-badge blue">{{ log.get_action_type_display }}</span></td>
+                                <td>{{ log.available_before }} &rarr; {{ log.available_after }}</td>
+                                <td>{{ log.reserved_before }} &rarr; {{ log.reserved_after }}</td>
+                                <td>{% if log.blood_request %}<span class="mono-code">{{ log.blood_request.request_number }}</span>{% else %}-{% endif %}</td>
+                                <td>{{ log.notes|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No stock adjustments recorded for this batch yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+
+    <dialog class="portal-dialog" id="hospitalConfirmDialog">
+        <h2 id="hospitalDialogTitle">Confirm action</h2>
+        <p id="hospitalDialogMessage">Please confirm this action.</p>
+        <div class="portal-dialog-actions">
+            <button type="button" class="portal-secondary-btn" id="hospitalCancelBtn">Cancel</button>
+            <button type="button" class="portal-primary-btn" id="hospitalConfirmBtn">Yes, Discard Batch</button>
+        </div>
+    </dialog>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const dialog = document.getElementById("hospitalConfirmDialog");
+            if (!dialog) return;
+            const title = document.getElementById("hospitalDialogTitle");
+            const msg = document.getElementById("hospitalDialogMessage");
+            const cancelBtn = document.getElementById("hospitalCancelBtn");
+            const confirmBtn = document.getElementById("hospitalConfirmBtn");
+            let pendingForm = null;
+
+            document.querySelectorAll(".portal-confirm-form").forEach(function (form) {
+                form.addEventListener("submit", function (event) {
+                    event.preventDefault();
+                    pendingForm = form;
+                    title.textContent = form.dataset.confirmTitle || "Confirm action";
+                    msg.textContent = form.dataset.confirmMessage || "Please confirm.";
+                    dialog.showModal();
+                });
+            });
+
+            cancelBtn.addEventListener("click", function () {
+                pendingForm = null;
+                dialog.close();
+            });
+
+            confirmBtn.addEventListener("click", function () {
+                if (!pendingForm) return;
+                const formToSubmit = pendingForm;
+                pendingForm = null;
+                dialog.close();
+                HTMLFormElement.prototype.submit.call(formToSubmit);
+            });
+        });
+    </script>
+</body>
+
+</html>

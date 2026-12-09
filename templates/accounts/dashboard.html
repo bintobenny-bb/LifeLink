@@ -52,7 +52,10 @@
 
     </div>
 
-    <div class="dashboard-logout">
+    <div class="dashboard-logout" style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap;">
+        <a href="{% url 'notification_inbox' %}" class="dashboard-btn" style="background:#17212f;">
+            Notifications Inbox ({{ portal_unread_notifications_count }})
+        </a>
         <form method="POST" action="{% url 'logout' %}">
             {% csrf_token %}
             <button type="submit" class="logout-btn">

@@ -10,8 +10,18 @@ class Notification(models.Model):
         BLOOD_REQUEST = "BLOOD_REQUEST", "Blood Request"
         EMERGENCY = "EMERGENCY", "Emergency Alert"
         REQUEST_UPDATE = "REQUEST_UPDATE", "Request Update"
+        HOSPITAL_VERIFICATION = (
+            "HOSPITAL_VERIFICATION",
+            "Hospital Verification",
+        )
+        INVENTORY_ALERT = "INVENTORY_ALERT", "Inventory Alert"
         DONOR_ALERT = "DONOR_ALERT", "Donor Alert"
         DONATION_REMINDER = "DONATION_REMINDER", "Donation Reminder"
+        DONATION_CAMP = "DONATION_CAMP", "Donation Camp Announcement"
+        APPOINTMENT_REMINDER = (
+            "APPOINTMENT_REMINDER",
+            "Appointment Reminder",
+        )
         SYSTEM = "SYSTEM", "System Notification"
 
     recipient = models.ForeignKey(

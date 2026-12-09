@@ -1,0 +1,95 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Security Audit Logs</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="audit_logs" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Security &amp; Operational Audit Logs</h1>
+                    <p>Immutable trail of authentication, rate limits, hospital verification, certificates, stock allocation, transfers, and backups ({{ total_logs }} total).</p>
+                </div>
+            </header>
+
+            <section class="table-card" style="margin-bottom: 20px;">
+                <form method="GET" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+                    <input type="text" name="q" value="{{ search_query }}" placeholder="Search actor, target, IP, details..." style="flex:1;min-width:220px;padding:10px 14px;border:1px solid #dbe2ea;border-radius:10px;">
+                    <select name="action" style="padding:10px 14px;border:1px solid #dbe2ea;border-radius:10px;">
+                        <option value="">All Action Types</option>
+                        {% for value, label in action_choices %}
+                        <option value="{{ value }}" {% if selected_action == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="primary-btn">Filter</button>
+                    {% if search_query or selected_action %}
+                    <a href="{% url 'audit_logs' %}" class="module-secondary-btn">Clear</a>
+                    {% endif %}
+                </form>
+            </section>
+
+            <section class="table-card">
+                {% if logs %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Action</th>
+                                <th>Actor</th>
+                                <th>Target</th>
+                                <th>IP Address</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for entry in logs %}
+                            <tr>
+                                <td>{{ entry.created_at|date:"M d, Y H:i:s" }}</td>
+                                <td><span class="badge">{{ entry.get_action_display }}</span></td>
+                                <td>{% if entry.actor %}{{ entry.actor.username }}{% else %}System / Anonymous{% endif %}</td>
+                                <td>{% if entry.target_model %}{{ entry.target_model }} #{{ entry.target_id|default:"-" }}{% else %}-{% endif %}</td>
+                                <td>{{ entry.ip_address|default:"-" }}</td>
+                                <td>{{ entry.details|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.has_other_pages %}
+                <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;align-items:center;">
+                    {% if page_obj.has_previous %}
+                    <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_action %}&action={{ selected_action|urlencode }}{% endif %}" class="module-secondary-btn">Previous</a>
+                    {% endif %}
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                    {% if page_obj.has_next %}
+                    <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_action %}&action={{ selected_action|urlencode }}{% endif %}" class="module-secondary-btn">Next</a>
+                    {% endif %}
+                </div>
+                {% endif %}
+                {% else %}
+                <p style="margin:0;color:#64748b;">No audit log entries match the current filter.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

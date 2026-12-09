@@ -1,0 +1,247 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request {{ blood_request.request_number }} | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "patients/_portal_sidebar.html" with active_nav="requests" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Request {{ blood_request.request_number }}</h1>
+                    <p>Submitted on {{ blood_request.created_at|date:"d M Y, h:i A" }}</p>
+                </div>
+                <a href="{% url 'patient_request_list' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to My Requests
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <!-- Request Lifecycle -->
+            <section class="lifecycle-card" aria-label="Request lifecycle">
+                <div class="portal-card-header" style="margin-bottom: 0;">
+                    <div>
+                        <h2>Request Lifecycle</h2>
+                        <p>Standard progression: Pending → Under Review → Approved → Fulfilled</p>
+                    </div>
+                    <span class="pill-badge
+                        {% if blood_request.status == 'FULFILLED' or blood_request.status == 'APPROVED' %}green
+                        {% elif blood_request.status == 'REJECTED' or blood_request.status == 'CANCELLED' %}red
+                        {% elif blood_request.status == 'UNDER_REVIEW' %}purple
+                        {% else %}orange{% endif %}">
+                        Current Status: {{ blood_request.get_status_display }}
+                    </span>
+                </div>
+
+                <div class="lifecycle-steps">
+                    {% for step in lifecycle_steps %}
+                    <div class="lifecycle-step {{ step.state }}">
+                        <span class="lifecycle-dot">
+                            {% if step.state == 'completed' %}
+                            <i class="fa-solid fa-check" aria-hidden="true"></i>
+                            {% else %}
+                            {{ forloop.counter }}
+                            {% endif %}
+                        </span>
+                        <div>
+                            <strong style="display:block;font-size:13px;">{{ step.label }}</strong>
+                            <small style="font-size:11px;opacity:0.8;">
+                                {% if step.state == 'completed' %}Completed
+                                {% elif step.state == 'current' %}In Progress
+                                {% elif step.state == 'inactive' %}Stopped
+                                {% else %}Upcoming{% endif %}
+                            </small>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                {% if is_terminal_state %}
+                <div class="terminal-banner" role="status">
+                    <i class="fa-solid fa-circle-xmark" aria-hidden="true"></i>
+                    <span>This request is in a terminal state: <strong>{{ blood_request.get_status_display }}</strong>.</span>
+                </div>
+                {% endif %}
+            </section>
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Blood Requirement Details</h2>
+                            <p>Submitted requirement specifications</p>
+                        </div>
+                    </div>
+
+                    <div class="portal-profile-grid">
+                        <div class="portal-kv">
+                            <span>Request ID</span>
+                            <strong class="mono-code">{{ blood_request.request_number }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Blood Group</span>
+                            <strong>{{ blood_request.get_blood_group_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Component</span>
+                            <strong>{{ blood_request.get_component_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Required Units</span>
+                            <strong>{{ blood_request.units_required }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Priority</span>
+                            <strong>{{ blood_request.get_priority_display }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Required By</span>
+                            <strong>{{ blood_request.required_by|date:"d M Y, h:i A" }}</strong>
+                        </div>
+                        <div class="portal-kv full">
+                            <span>Reason for Request</span>
+                            <strong>{{ blood_request.reason|linebreaksbr }}</strong>
+                        </div>
+                        {% if blood_request.additional_info %}
+                        <div class="portal-kv full">
+                            <span>Additional Information</span>
+                            <strong>{{ blood_request.additional_info|linebreaksbr }}</strong>
+                        </div>
+                        {% endif %}
+                    </div>
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Hospital &amp; Review Information</h2>
+                            <p>Assigned hospital and clinical/administrative status updates</p>
+                        </div>
+                    </div>
+
+                    <div class="portal-profile-grid">
+                        {% if blood_request.requesting_hospital %}
+                        <div class="portal-kv full">
+                            <span>Assigned / Preferred Hospital</span>
+                            <strong>{{ blood_request.requesting_hospital.hospital_name }}</strong>
+                        </div>
+                        <div class="portal-kv full">
+                            <span>Hospital Location</span>
+                            <strong>
+                                {{ blood_request.requesting_hospital.city }},
+                                {{ blood_request.requesting_hospital.district }},
+                                {{ blood_request.requesting_hospital.state }}
+                            </strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Hospital Contact Phone</span>
+                            <strong>{{ blood_request.requesting_hospital.contact_phone }}</strong>
+                        </div>
+                        <div class="portal-kv">
+                            <span>Hospital Contact Email</span>
+                            <strong>{{ blood_request.requesting_hospital.contact_email }}</strong>
+                        </div>
+                        {% else %}
+                        <div class="portal-kv full">
+                            <span>Assigned Hospital</span>
+                            <strong>Pending assignment by LifeLink coordinator</strong>
+                        </div>
+                        {% endif %}
+
+                        <div class="portal-kv full">
+                            <span>Review Notes</span>
+                            <strong>{{ blood_request.admin_notes|default:"No review notes added yet."|linebreaksbr }}</strong>
+                        </div>
+
+                        <div class="portal-kv">
+                            <span>Last Updated</span>
+                            <strong>{{ blood_request.updated_at|date:"d M Y, h:i A" }}</strong>
+                        </div>
+                    </div>
+
+                    {% if can_cancel %}
+                    <div class="portal-form-actions" style="justify-content:flex-start;">
+                        <form method="POST" action="{% url 'patient_request_cancel' blood_request.id %}"
+                            class="portal-confirm-form"
+                            data-confirm-title="Cancel blood request?"
+                            data-confirm-message="Are you sure you want to cancel request {{ blood_request.request_number }}? Cancelled requests cannot be reopened."
+                            style="margin:0;">
+                            {% csrf_token %}
+                            <button type="submit" class="portal-danger-btn">
+                                <i class="fa-solid fa-ban" aria-hidden="true"></i> Cancel Pending Request
+                            </button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </article>
+            </section>
+        </main>
+    </div>
+
+    <dialog class="portal-dialog" id="portalConfirmDialog">
+        <h2 id="portalDialogTitle">Cancel blood request?</h2>
+        <p id="portalDialogMessage">Please confirm cancelling this request.</p>
+        <div class="portal-dialog-actions">
+            <button type="button" class="portal-secondary-btn" id="portalCancelBtn">Keep Request</button>
+            <button type="button" class="portal-primary-btn" id="portalConfirmBtn">Yes, Cancel Request</button>
+        </div>
+    </dialog>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const dialog = document.getElementById("portalConfirmDialog");
+            if (!dialog) return;
+            const title = document.getElementById("portalDialogTitle");
+            const msg = document.getElementById("portalDialogMessage");
+            const cancelBtn = document.getElementById("portalCancelBtn");
+            const confirmBtn = document.getElementById("portalConfirmBtn");
+            let pendingForm = null;
+
+            document.querySelectorAll(".portal-confirm-form").forEach(function (form) {
+                form.addEventListener("submit", function (event) {
+                    event.preventDefault();
+                    pendingForm = form;
+                    title.textContent = form.dataset.confirmTitle || "Confirm action";
+                    msg.textContent = form.dataset.confirmMessage || "Please confirm.";
+                    dialog.showModal();
+                });
+            });
+
+            cancelBtn.addEventListener("click", function () {
+                pendingForm = null;
+                dialog.close();
+            });
+
+            confirmBtn.addEventListener("click", function () {
+                if (!pendingForm) return;
+                const formToSubmit = pendingForm;
+                pendingForm = null;
+                dialog.close();
+                HTMLFormElement.prototype.submit.call(formToSubmit);
+            });
+        });
+    </script>
+</body>
+
+</html>

@@ -8,7 +8,22 @@ from django.utils import timezone
 
 from accounts.models import User
 from donors.forms import DonorProfileForm
-from donors.models import DonorProfile
+from django.test import override_settings
+
+from donors.eligibility import calculate_donor_eligibility
+from donors.models import (
+    CampRegistration,
+    DonationAppointment,
+    DonationCamp,
+    DonationRecord,
+    DonorAlert,
+    DonorProfile,
+)
+from donors.services import DonorAlertError, send_donor_emergency_alert
+from hospitals.models import HospitalProfile
+from notifications.models import Notification
+from patients.models import PatientProfile
+from requests_app.models import BloodRequest
 
 
 class DonorManagementTests(TestCase):
@@ -345,3 +360,796 @@ class DonorAvailabilityFieldTests(TestCase):
         donor.refresh_from_db()
         self.assertTrue(donor.is_available)
         self.assertGreater(donor.updated_at, original_updated_at)
+
+
+class DonorPortalPhaseThreeTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.donor_user = User.objects.create_user(
+            username="donor-p3",
+            email="donor-p3@example.com",
+            password="test-password",
+            first_name="Meera",
+            last_name="Nair",
+            phone_number="9847000001",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.donor = DonorProfile.objects.create(
+            user=self.donor_user,
+            date_of_birth=date(1995, 4, 15),
+            gender=DonorProfile.Gender.FEMALE,
+            blood_group=DonorProfile.BloodGroup.O_NEGATIVE,
+            address="12 Donor Avenue",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            is_available=True,
+            contact_consent=True,
+            location_sharing_consent=True,
+            latitude="9.931233",
+            longitude="76.267304",
+        )
+
+        self.other_donor_user = User.objects.create_user(
+            username="donor-other",
+            email="donor-other@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.other_donor = DonorProfile.objects.create(
+            user=self.other_donor_user,
+            date_of_birth=date(1990, 2, 10),
+            gender=DonorProfile.Gender.MALE,
+            blood_group=DonorProfile.BloodGroup.A_POSITIVE,
+            address="99 Other Street",
+            city="Calicut",
+            district="Kozhikode",
+            state="Kerala",
+            postal_code="673001",
+        )
+
+        self.hospital_user = User.objects.create_user(
+            username="hosp-p3",
+            email="hosp-p3@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        self.hospital = HospitalProfile.objects.create(
+            user=self.hospital_user,
+            hospital_name="Sunrise Medical Blood Bank",
+            registration_number="HOSP-P3-001",
+            hospital_type=HospitalProfile.HospitalType.PRIVATE,
+            contact_person="Dr. Surya",
+            contact_email="surya@sunrise.example",
+            contact_phone="9847000009",
+            address="50 Hospital Way",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682002",
+            latitude="9.939093",
+            longitude="76.270523",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+
+        self.patient_user = User.objects.create_user(
+            username="patient-p3",
+            email="patient-p3@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.patient = PatientProfile.objects.create(
+            user=self.patient_user,
+            date_of_birth=date(1988, 8, 20),
+            gender=PatientProfile.Gender.MALE,
+            address="Hidden Private House 77",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682003",
+            emergency_contact_name="Anand",
+            emergency_contact_phone="9847000055",
+        )
+
+    def test_role_and_profile_gating_across_donor_portal_routes(self):
+        protected = [
+            reverse("donor_dashboard"),
+            reverse("donor_profile_edit"),
+            reverse("donor_eligibility"),
+            reverse("donor_donation_history"),
+        ]
+
+        # Hospital role blocked from donor portal
+        self.client.force_login(self.hospital_user)
+        for url in protected:
+            resp = self.client.get(url)
+            self.assertRedirects(
+                resp, reverse("home"), fetch_redirect_response=False
+            )
+
+        # Individual without DonorProfile redirects to register_donor
+        self.client.force_login(self.patient_user)
+        for url in protected:
+            resp = self.client.get(url)
+            self.assertRedirects(
+                resp, reverse("register_donor"), fetch_redirect_response=False
+            )
+
+    def test_donor_dashboard_shows_metrics_nearby_emergency_and_notifications(self):
+        record = DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            donation_date=self.today - timedelta(days=30),
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+        emergency_req = BloodRequest.objects.create(
+            requested_by=self.patient_user,
+            patient=self.patient,
+            requesting_hospital=self.hospital,
+            blood_group=BloodRequest.BloodGroup.A_POSITIVE,
+            component=BloodRequest.Component.RED_CELLS,
+            units_required=2,
+            priority=BloodRequest.Priority.EMERGENCY,
+            required_by=timezone.now() + timedelta(hours=8),
+            reason="Emergency trauma requirement",
+        )
+        Notification.objects.create(
+            recipient=self.donor_user,
+            notification_type=Notification.NotificationType.DONOR_ALERT,
+            title="Urgent O- Donor Needed",
+            message="Kochi blood bank needs emergency donors.",
+        )
+
+        self.client.force_login(self.donor_user)
+        response = self.client.get(reverse("donor_dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "donors/dashboard.html")
+        self.assertContains(response, record.hospital.hospital_name)
+        self.assertContains(response, emergency_req.request_number)
+        self.assertContains(response, "Urgent O- Donor Needed")
+        self.assertContains(response, "not a substitute for on-site clinical")
+        self.assertNotContains(response, self.patient.address)
+
+    def test_donor_profile_edit_and_availability_toggle(self):
+        self.client.force_login(self.donor_user)
+
+        toggle_url = reverse("donor_availability_toggle")
+        self.assertEqual(self.client.get(toggle_url).status_code, 405)
+
+        toggle_resp = self.client.post(toggle_url)
+        self.assertRedirects(
+            toggle_resp,
+            reverse("donor_dashboard"),
+            fetch_redirect_response=False,
+        )
+        self.donor.refresh_from_db()
+        self.assertFalse(self.donor.is_available)
+        self.assertIsNotNone(self.donor.availability_updated_at)
+
+        edit_resp = self.client.post(
+            reverse("donor_profile_edit"),
+            {
+                "first_name": "Meera",
+                "last_name": "Menon",
+                "phone_number": "9999900000",
+                "date_of_birth": "1995-04-15",
+                "gender": DonorProfile.Gender.FEMALE,
+                "blood_group": DonorProfile.BloodGroup.O_NEGATIVE,
+                "address": "Updated Donor Residence",
+                "city": "Aluva",
+                "district": "Ernakulam",
+                "state": "Kerala",
+                "postal_code": "683101",
+                "is_available": "on",
+                "contact_consent": "on",
+                "latitude": "10.107600",
+                "longitude": "76.351600",
+            },
+        )
+        self.assertRedirects(
+            edit_resp,
+            reverse("donor_dashboard"),
+            fetch_redirect_response=False,
+        )
+        self.donor_user.refresh_from_db()
+        self.donor.refresh_from_db()
+        self.assertEqual(self.donor_user.last_name, "Menon")
+        self.assertEqual(self.donor_user.phone_number, "9999900000")
+        self.assertEqual(self.donor.city, "Aluva")
+        self.assertTrue(self.donor.is_available)
+        self.assertFalse(self.donor.location_sharing_consent)
+
+    def test_configurable_eligibility_rules_vary_by_type_gender_and_deferral(self):
+        # 100 days after WHOLE_BLOOD: MALE (90d rule) eligible, FEMALE (120d rule) deferred
+        donation_day = self.today - timedelta(days=100)
+        DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            donation_date=donation_day,
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+        DonationRecord.objects.create(
+            donor=self.other_donor,
+            hospital=self.hospital,
+            donation_date=donation_day,
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+
+        female_whole = calculate_donor_eligibility(
+            self.donor,
+            target_donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            as_of_date=self.today,
+        )
+        male_whole = calculate_donor_eligibility(
+            self.other_donor,
+            target_donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            as_of_date=self.today,
+        )
+        self.assertFalse(female_whole["is_eligible"])
+        self.assertEqual(female_whole["required_interval_days"], 120)
+        self.assertEqual(female_whole["days_remaining"], 20)
+        self.assertTrue(male_whole["is_eligible"])
+
+        # Same female donor IS eligible for PLATELETS after >56d cross-donation min wait
+        female_platelets = calculate_donor_eligibility(
+            self.donor,
+            target_donation_type=DonationRecord.DonationType.PLATELETS,
+            as_of_date=self.today,
+        )
+        self.assertTrue(female_platelets["is_eligible"])
+
+        # Runtime settings override is honored without changing code
+        with override_settings(
+            LIFELINK_DONOR_ELIGIBILITY_RULES={
+                "INTERVAL_DAYS": {"WHOLE_BLOOD": {"DEFAULT": 90, "FEMALE": 95}}
+            }
+        ):
+            overridden = calculate_donor_eligibility(
+                self.donor,
+                target_donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+                as_of_date=self.today,
+            )
+            self.assertTrue(overridden["is_eligible"])
+
+        # Active medical deferral blocks eligibility until deferral_until passes
+        DonationRecord.objects.create(
+            donor=self.other_donor,
+            hospital=self.hospital,
+            donation_date=self.today - timedelta(days=5),
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            verification_status=DonationRecord.VerificationStatus.DEFERRED,
+            deferral_days=30,
+            deferral_reason="Low hemoglobin screening",
+        )
+        deferred_eval = calculate_donor_eligibility(
+            self.other_donor, as_of_date=self.today
+        )
+        self.assertFalse(deferred_eval["is_eligible"])
+        self.assertEqual(deferred_eval["status"], "DEFERRED_MEDICAL")
+
+    def test_donation_history_isolation_and_certificate_download(self):
+        verified_rec = DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            donation_date=self.today - timedelta(days=15),
+            donation_type=DonationRecord.DonationType.PLASMA,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+        pending_rec = DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            donation_date=self.today - timedelta(days=2),
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.PENDING,
+        )
+        other_rec = DonationRecord.objects.create(
+            donor=self.other_donor,
+            hospital=self.hospital,
+            donation_date=self.today - timedelta(days=10),
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+
+        self.assertTrue(verified_rec.certificate_number)
+        self.assertFalse(pending_rec.certificate_number)
+
+        self.client.force_login(self.donor_user)
+
+        history_resp = self.client.get(reverse("donor_donation_history"))
+        self.assertContains(history_resp, verified_rec.certificate_number)
+        self.assertNotContains(history_resp, other_rec.certificate_number)
+
+        # View & download verified certificate
+        cert_url = reverse("donor_donation_certificate", args=[verified_rec.id])
+        view_resp = self.client.get(cert_url)
+        self.assertEqual(view_resp.status_code, 200)
+        self.assertContains(view_resp, verified_rec.certificate_number)
+
+        dl_resp = self.client.get(cert_url, {"download": "1"})
+        self.assertEqual(dl_resp.status_code, 200)
+        self.assertIn("attachment;", dl_resp["Content-Disposition"])
+        self.assertContains(dl_resp, verified_rec.certificate_number)
+
+        # Pending record has no downloadable certificate
+        pending_cert = self.client.get(
+            reverse("donor_donation_certificate", args=[pending_rec.id])
+        )
+        self.assertRedirects(
+            pending_cert,
+            reverse("donor_donation_history"),
+            fetch_redirect_response=False,
+        )
+
+        # Cross-donor isolation returns 404
+        other_cert = self.client.get(
+            reverse("donor_donation_certificate", args=[other_rec.id])
+        )
+        self.assertEqual(other_cert.status_code, 404)
+
+
+class NearbyDonorFinderAndAlertsPhaseSixTests(TestCase):
+    def setUp(self):
+        self.hospital_user = User.objects.create_user(
+            username="p6-hosp",
+            email="p6-hosp@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        self.hospital = HospitalProfile.objects.create(
+            user=self.hospital_user,
+            hospital_name="Ernakulam Emergency Hospital",
+            registration_number="HOSP-P6-001",
+            hospital_type=HospitalProfile.HospitalType.GOVERNMENT,
+            contact_person="Dr. Finder",
+            contact_email="finder@hospital.example",
+            contact_phone="9847300001",
+            address="1 Hospital Square",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            latitude="9.931233",
+            longitude="76.267304",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+
+        # Near consented O- donor (~1 km from hospital)
+        self.near_user = User.objects.create_user(
+            username="p6-near",
+            email="near@donor.example",
+            password="test-password",
+            first_name="Near",
+            last_name="Donor",
+            phone_number="9847300010",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.near_donor = DonorProfile.objects.create(
+            user=self.near_user,
+            date_of_birth=date(1993, 5, 1),
+            gender=DonorProfile.Gender.MALE,
+            blood_group=DonorProfile.BloodGroup.O_NEGATIVE,
+            address="PRIVATE-NEAR-STREET-101",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682002",
+            is_available=True,
+            contact_consent=True,
+            location_sharing_consent=True,
+            latitude="9.939093",
+            longitude="76.270523",
+        )
+
+        # Farther consented O- donor (~55 km away in Thrissur), contact_consent=False
+        self.far_user = User.objects.create_user(
+            username="p6-far",
+            email="secretfar@donor.example",
+            password="test-password",
+            first_name="Far",
+            last_name="Private",
+            phone_number="9847300020",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.far_donor = DonorProfile.objects.create(
+            user=self.far_user,
+            date_of_birth=date(1991, 3, 12),
+            gender=DonorProfile.Gender.FEMALE,
+            blood_group=DonorProfile.BloodGroup.O_NEGATIVE,
+            address="PRIVATE-FAR-HOUSE-202",
+            city="Thrissur",
+            district="Thrissur",
+            state="Kerala",
+            postal_code="680001",
+            is_available=True,
+            contact_consent=False,
+            location_sharing_consent=True,
+            latitude="10.527642",
+            longitude="76.214435",
+        )
+
+        # Opted-out of location sharing (coordinates exist in DB but must NOT be used/shared)
+        self.unconsented_loc_user = User.objects.create_user(
+            username="p6-noloc",
+            email="noloc@donor.example",
+            password="test-password",
+            first_name="Hidden",
+            last_name="Location",
+            phone_number="9847300030",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.unconsented_loc_donor = DonorProfile.objects.create(
+            user=self.unconsented_loc_user,
+            date_of_birth=date(1994, 7, 7),
+            gender=DonorProfile.Gender.MALE,
+            blood_group=DonorProfile.BloodGroup.AB_POSITIVE,
+            address="PRIVATE-NOLOC-LANE-303",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682003",
+            is_available=True,
+            contact_consent=True,
+            location_sharing_consent=False,
+            latitude="9.932000",
+            longitude="76.268000",
+        )
+
+    def test_finder_haversine_sorting_compatible_filter_and_privacy_consent(self):
+        self.client.force_login(self.hospital_user)
+
+        resp = self.client.get(
+            reverse("hospital_donor_finder"),
+            {"blood_group": "AB+", "compatible": "1"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(
+            resp, "Do not treat a donor as medically eligible without on-site clinical screening"
+        )
+
+        # Exact residential addresses & raw coordinates never exposed
+        for secret in (
+            self.near_donor.address,
+            self.far_donor.address,
+            self.unconsented_loc_donor.address,
+            str(self.near_donor.latitude),
+            str(self.unconsented_loc_donor.latitude),
+        ):
+            self.assertNotContains(resp, secret)
+
+        # Unconsented contact details masked
+        self.assertContains(resp, self.near_user.phone_number)
+        self.assertNotContains(resp, self.far_user.phone_number)
+        self.assertNotContains(resp, self.far_user.email)
+
+        # Near donor appears before far donor; unconsented_loc_donor has distance_km=None
+        matches = resp.context["donors_list"]
+        ordered_donors = [row["donor"] for row in matches]
+        self.assertEqual(ordered_donors[0], self.near_donor)
+        self.assertEqual(ordered_donors[1], self.far_donor)
+        self.assertIsNotNone(matches[0]["distance_km"])
+        self.assertIsNone(
+            next(r for r in matches if r["donor"] == self.unconsented_loc_donor)[
+                "distance_km"
+            ]
+        )
+
+        # Max radius excludes location-opted-out donor & far donor
+        radius_resp = self.client.get(
+            reverse("hospital_donor_finder"),
+            {"blood_group": "AB+", "compatible": "1", "max_km": "10"},
+        )
+        self.assertEqual(
+            [r["donor"] for r in radius_resp.context["donors_list"]],
+            [self.near_donor],
+        )
+
+    def test_emergency_alert_cooldown_donor_response_and_isolation(self):
+        # Verified hospital sends alert
+        self.client.force_login(self.hospital_user)
+        send_resp = self.client.post(
+            reverse("hospital_send_donor_alert", args=[self.near_donor.id]),
+            {"message": "Urgent O- units required within 2 hours."},
+        )
+        self.assertRedirects(
+            send_resp,
+            reverse("hospital_donor_alerts"),
+            fetch_redirect_response=False,
+        )
+        alert = DonorAlert.objects.get(
+            hospital=self.hospital, donor=self.near_donor
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.near_user,
+                notification_type=Notification.NotificationType.DONOR_ALERT,
+            ).exists()
+        )
+
+        # Cooldown prevents spam / duplicate alerts
+        with self.assertRaises(DonorAlertError):
+            send_donor_emergency_alert(
+                hospital=self.hospital,
+                donor=self.near_donor,
+                sent_by=self.hospital_user,
+                message="Repeated duplicate alert",
+            )
+
+        # Far donor cannot respond to Near donor's alert (404 isolation)
+        self.client.force_login(self.far_user)
+        self.assertEqual(
+            self.client.post(
+                reverse("donor_alert_respond", args=[alert.id]),
+                {"response_status": DonorAlert.ResponseStatus.ACCEPTED},
+            ).status_code,
+            404,
+        )
+
+        # Near donor accepts alert -> hospital notified
+        self.client.force_login(self.near_user)
+        resp = self.client.post(
+            reverse("donor_alert_respond", args=[alert.id]),
+            {
+                "response_status": DonorAlert.ResponseStatus.ACCEPTED,
+                "response_note": "Arriving in 30 minutes.",
+            },
+        )
+        self.assertRedirects(
+            resp, reverse("donor_alert_list"), fetch_redirect_response=False
+        )
+        alert.refresh_from_db()
+        self.assertEqual(
+            alert.response_status, DonorAlert.ResponseStatus.ACCEPTED
+        )
+        self.assertEqual(alert.response_note, "Arriving in 30 minutes.")
+        self.assertIsNotNone(alert.responded_at)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.hospital_user,
+                notification_type=Notification.NotificationType.DONOR_ALERT,
+                title__icontains="accepted alert",
+            ).exists()
+        )
+
+
+class PhaseNineRecognitionCampsAppointmentsQrTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.admin = User.objects.create_superuser(
+            username="p9-admin",
+            email="p9-admin@example.com",
+            password="test-password",
+        )
+        self.hospital_user = User.objects.create_user(
+            username="p9-hosp",
+            email="p9-hosp@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        self.hospital = HospitalProfile.objects.create(
+            user=self.hospital_user,
+            hospital_name="Mercy Blood Bank",
+            registration_number="HOSP-P9-001",
+            hospital_type=HospitalProfile.HospitalType.PRIVATE,
+            contact_person="Dr. Mercy",
+            contact_email="mercy@example.com",
+            contact_phone="9847600001",
+            address="1 Mercy Street",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            latitude="9.931233",
+            longitude="76.267304",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+        self.donor_user = User.objects.create_user(
+            username="p9-donor",
+            email="p9-donor@example.com",
+            password="test-password",
+            first_name="Lakshmi",
+            last_name="Pillai",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.donor = DonorProfile.objects.create(
+            user=self.donor_user,
+            date_of_birth=date(1993, 2, 2),
+            gender=DonorProfile.Gender.FEMALE,
+            blood_group=DonorProfile.BloodGroup.A_POSITIVE,
+            address="12 Donor Lane",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682002",
+            public_recognition_opt_in=False,
+        )
+        self.other_user = User.objects.create_user(
+            username="p9-other",
+            email="p9-other@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.other_donor = DonorProfile.objects.create(
+            user=self.other_user,
+            date_of_birth=date(1991, 9, 9),
+            gender=DonorProfile.Gender.MALE,
+            blood_group=DonorProfile.BloodGroup.O_POSITIVE,
+            address="99 Other Lane",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682003",
+        )
+
+    def test_verified_only_recognition_leaderboard_privacy_and_qr_verification(self):
+        # 2 PENDING + 1 VERIFIED -> only 1 verified donation contributes to badges
+        verified_rec = DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            donation_date=self.today - timedelta(days=10),
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+        for days in (20, 30):
+            DonationRecord.objects.create(
+                donor=self.donor,
+                hospital=self.hospital,
+                donation_date=self.today - timedelta(days=days),
+                donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+                units_donated=1,
+                verification_status=DonationRecord.VerificationStatus.PENDING,
+            )
+
+        self.assertTrue(verified_rec.verification_token)
+        self.client.force_login(self.donor_user)
+
+        recog = self.client.get(reverse("donor_recognition"))
+        self.assertEqual(recog.status_code, 200)
+        self.assertEqual(recog.context["recognition"]["verified_count"], 1)
+        self.assertEqual(
+            recog.context["recognition"]["highest_badge"]["code"],
+            "FIRST_LIFESAVER",
+        )
+        # Opted out by default -> not listed on public leaderboard
+        self.assertEqual(recog.context["leaderboard"], [])
+        self.assertContains(recog, "no monetary rewards")
+
+        # Toggle opt-in -> appears publicly on leaderboard
+        self.client.post(reverse("donor_recognition_privacy_toggle"))
+        recog_after = self.client.get(reverse("donor_recognition"))
+        self.assertEqual(len(recog_after.context["leaderboard"]), 1)
+        self.assertEqual(
+            recog_after.context["leaderboard"][0]["verified_donations"], 1
+        )
+
+        # Certificate includes inline QR SVG & verify URL
+        cert_resp = self.client.get(
+            reverse("donor_donation_certificate", args=[verified_rec.id])
+        )
+        self.assertContains(cert_resp, "<svg")
+        self.assertContains(cert_resp, verified_rec.verification_token)
+
+        verify_url = reverse(
+            "donor_certificate_verify", args=[verified_rec.verification_token]
+        )
+        # Unauthorized other donor cannot access QR verification page
+        self.client.force_login(self.other_user)
+        self.assertRedirects(
+            self.client.get(verify_url),
+            reverse("home"),
+            fetch_redirect_response=False,
+        )
+
+        # Verified hospital and admin can verify certificate cleanly
+        for authorized in (self.hospital_user, self.admin):
+            self.client.force_login(authorized)
+            v_resp = self.client.get(verify_url)
+            self.assertEqual(v_resp.status_code, 200)
+            self.assertTrue(v_resp.context["is_valid"])
+            self.assertContains(v_resp, verified_rec.certificate_number)
+
+    def test_donation_camps_and_appointment_slots_lifecycle(self):
+        # Hospital publishes a camp
+        self.client.force_login(self.hospital_user)
+        camp_date = (self.today + timedelta(days=5)).isoformat()
+        camp_resp = self.client.post(
+            reverse("hospital_camp_list"),
+            {
+                "title": "Community Life Drive",
+                "description": "Annual voluntary blood camp.",
+                "venue": "Town Hall",
+                "city": "Kochi",
+                "district": "Ernakulam",
+                "state": "Kerala",
+                "camp_date": camp_date,
+                "start_time": "09:00",
+                "end_time": "14:00",
+                "capacity": "25",
+            },
+        )
+        camp = DonationCamp.objects.get(title="Community Life Drive")
+        self.assertRedirects(
+            camp_resp,
+            reverse("hospital_camp_detail", args=[camp.id]),
+            fetch_redirect_response=False,
+        )
+
+        # Donor discovers camp & registers
+        self.client.force_login(self.donor_user)
+        self.assertContains(
+            self.client.get(reverse("donor_camp_list")), camp.title
+        )
+        self.client.post(reverse("donor_camp_register", args=[camp.id]))
+        reg = CampRegistration.objects.get(camp=camp, donor=self.donor)
+        self.assertEqual(reg.status, CampRegistration.RegistrationStatus.REGISTERED)
+
+        # Hospital marks donor attended
+        self.client.force_login(self.hospital_user)
+        self.client.post(
+            reverse("hospital_camp_attendance", args=[camp.id, reg.id]),
+            {"status": CampRegistration.RegistrationStatus.ATTENDED},
+        )
+        reg.refresh_from_db()
+        self.assertEqual(reg.status, CampRegistration.RegistrationStatus.ATTENDED)
+
+        # Donor books an appointment with slot capacity limit = 1 via override_settings
+        appt_date = (self.today + timedelta(days=2)).isoformat()
+        with override_settings(LIFELINK_APPOINTMENT_SLOT_CAPACITY=1):
+            self.client.force_login(self.donor_user)
+            self.client.post(
+                reverse("donor_appointments"),
+                {
+                    "hospital": self.hospital.id,
+                    "appointment_date": appt_date,
+                    "time_slot": DonationAppointment.TimeSlot.SLOT_10,
+                    "donation_type": DonationRecord.DonationType.WHOLE_BLOOD,
+                    "notes": "Morning visit",
+                },
+            )
+            appt = DonationAppointment.objects.get(
+                donor=self.donor, hospital=self.hospital
+            )
+            self.assertTrue(
+                Notification.objects.filter(
+                    recipient=self.donor_user,
+                    notification_type=Notification.NotificationType.APPOINTMENT_REMINDER,
+                ).exists()
+            )
+
+            # Second donor attempting same full slot is blocked
+            self.client.force_login(self.other_user)
+            self.client.post(
+                reverse("donor_appointments"),
+                {
+                    "hospital": self.hospital.id,
+                    "appointment_date": appt_date,
+                    "time_slot": DonationAppointment.TimeSlot.SLOT_10,
+                    "donation_type": DonationRecord.DonationType.WHOLE_BLOOD,
+                },
+            )
+            self.assertFalse(
+                DonationAppointment.objects.filter(donor=self.other_donor).exists()
+            )
+
+            # Cross-donor cancel returns 404; owner cancel succeeds
+            self.assertEqual(
+                self.client.post(
+                    reverse("donor_appointment_cancel", args=[appt.id])
+                ).status_code,
+                404,
+            )
+            self.client.force_login(self.donor_user)
+            self.client.post(reverse("donor_appointment_cancel", args=[appt.id]))
+            appt.refresh_from_db()
+            self.assertEqual(
+                appt.status, DonationAppointment.AppointmentStatus.CANCELLED
+            )

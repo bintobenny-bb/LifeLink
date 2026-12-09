@@ -1,11 +1,14 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ll_lang|default:'en' }}">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="LifeLink connects blood donors, patients and hospitals.">
+    <meta name="theme-color" content="#d62839">
+    <link rel="manifest" href="{% url 'pwa_manifest' %}">
+    <link rel="icon" type="image/svg+xml" href="{% static 'icons/lifelink-icon.svg' %}">
     <title>{% block title %}LifeLink | Connecting Donors, Saving Lives{% endblock %}</title>
 
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
@@ -22,24 +25,25 @@
 
         {% if request.resolver_match.url_name != 'login' and request.resolver_match.url_name != 'register' %}
         <nav class="nav-links">
-            <a href="{% url 'home' %}#home">Home</a>
-            <a href="{% url 'home' %}#about">About</a>
-            <a href="{% url 'home' %}#how-it-works">How It Works</a>
-            <a href="{% url 'home' %}#contact">Contact</a>
+            <a href="{% url 'home' %}#home">{{ ll_text.nav_home|default:"Home" }}</a>
+            <a href="{% url 'home' %}#about">{{ ll_text.nav_about|default:"About" }}</a>
+            <a href="{% url 'home' %}#how-it-works">{{ ll_text.nav_how_it_works|default:"How It Works" }}</a>
+            <a href="{% url 'home' %}#contact">{{ ll_text.nav_contact|default:"Contact" }}</a>
         </nav>
 
 
         <div class="nav-actions">
+            {% include "accounts/_language_switcher.html" %}
             {% if request.user.is_authenticated %}
             <a href="{% if request.user.role == 'ADMIN' and request.user.is_staff %}{% url 'admin_dashboard' %}{% elif request.user.role == 'HOSPITAL' %}{% url 'hospital_dashboard' %}{% else %}{% url 'dashboard' %}{% endif %}"
-                class="login-btn">Dashboard</a>
+                class="login-btn">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
             <form method="POST" action="{% url 'logout' %}">
                 {% csrf_token %}
-                <button type="submit" class="logout-btn">Logout</button>
+                <button type="submit" class="logout-btn">{{ ll_text.nav_logout|default:"Logout" }}</button>
             </form>
             {% else %}
-            <a href="{% url 'login' %}" class="login-btn">Login</a>
-            <a href="{% url 'register' %}" class="register-btn">Create Account</a>
+            <a href="{% url 'login' %}" class="login-btn">{{ ll_text.nav_login|default:"Login" }}</a>
+            <a href="{% url 'register' %}" class="register-btn">{{ ll_text.nav_register|default:"Create Account" }}</a>
             {% endif %}
         </div>
 
@@ -66,10 +70,17 @@
             LifeLink
         </a>
 
-        <p>Connecting Donors, Saving Lives.</p>
+        <p>{{ ll_text.hero_tagline|default:"Connecting Donors, Saving Lives." }}</p>
         <p>&copy; {% now "Y" %} LifeLink. All rights reserved.</p>
     </footer>
 
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register("{% url 'pwa_service_worker' %}").catch(function () {});
+            });
+        }
+    </script>
     {% block extra_js %}{% endblock %}
 
 </body>

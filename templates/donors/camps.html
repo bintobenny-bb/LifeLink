@@ -1,0 +1,112 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blood Donation Camps | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="camps" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Upcoming Blood Donation Camps</h1>
+                    <p>Discover verified hospital donation camps near {{ donor.city }} and reserve your participation slot.</p>
+                </div>
+                <a href="{% url 'donor_appointments' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-calendar-plus"></i> Book Direct Appointment
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <form method="GET" class="portal-filter-form">
+                    <input type="search" name="q" value="{{ search_query }}" placeholder="Search camp title, venue, city, district, hospital..." aria-label="Search donation camps">
+                    <button type="submit" class="portal-primary-btn">Search</button>
+                    <a href="{% url 'donor_camp_list' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                {% if camps %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Camp &amp; Organizer</th>
+                                <th>Date &amp; Time</th>
+                                <th>Venue &amp; Area</th>
+                                <th>Spots Remaining</th>
+                                <th>Your Registration</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in camps %}
+                            <tr>
+                                <td>
+                                    <strong>{{ item.camp.title }}</strong>
+                                    <small style="display:block;color:var(--muted);">{{ item.camp.hospital.hospital_name }}</small>
+                                </td>
+                                <td>
+                                    <strong>{{ item.camp.camp_date|date:"d M Y" }}</strong>
+                                    <small style="display:block;color:var(--muted);">{{ item.camp.start_time|time:"h:i A" }} - {{ item.camp.end_time|time:"h:i A" }}</small>
+                                </td>
+                                <td>
+                                    {{ item.camp.venue }}, {{ item.camp.city }} ({{ item.camp.district }})
+                                    {% if item.distance_km is not None %}
+                                    <small style="display:block;color:var(--muted);">{{ item.distance_km }} km away</small>
+                                    {% endif %}
+                                </td>
+                                <td><strong>{{ item.remaining_spots }}</strong> / {{ item.camp.capacity }}</td>
+                                <td>
+                                    {% if item.is_registered %}
+                                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                        <span class="pill-badge green">{{ item.registration.get_status_display }}</span>
+                                        {% if item.registration.status == 'REGISTERED' %}
+                                        <form method="POST" action="{% url 'donor_camp_cancel' item.camp.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="portal-danger-btn">Cancel</button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                    {% elif item.remaining_spots > 0 %}
+                                    <form method="POST" action="{% url 'donor_camp_register' item.camp.id %}" style="margin:0;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="portal-primary-btn">Register</button>
+                                    </form>
+                                    {% else %}
+                                    <span class="pill-badge gray">Camp Full</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No upcoming donation camps match your search.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

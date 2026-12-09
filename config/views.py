@@ -2,33 +2,61 @@ import csv
 import os
 from datetime import timedelta
 from functools import wraps
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
+from django.core.management import call_command
 from django.db.models.deletion import ProtectedError
 
+from accounts.audit import record_audit_event
 from accounts.forms import (
     AdminAccountSettingsForm,
     AdminUserCreateForm,
     AdminUserUpdateForm,
 )
-from accounts.models import User
+from accounts.models import AuditLog, User
+from ai_assistant.services.demand_forecast import (
+    dispatch_shortage_alerts_to_admins,
+    generate_blood_demand_insights,
+)
 from hospitals.models import HospitalProfile
-from donors.models import DonorProfile
+from donors.models import DonorAlert, DonorProfile
 from patients.models import PatientProfile
+from requests_app.emergency_services import (
+    EmergencyBroadcastError,
+    escalate_emergency_broadcast,
+    launch_emergency_broadcast,
+)
 from requests_app.forms import BloodRequestForm
-from requests_app.models import BloodRequest, OPEN_REQUEST_STATUSES
+from requests_app.models import (
+    BloodRequest,
+    EmergencyBroadcast,
+    OPEN_REQUEST_STATUSES,
+)
 from inventory.models import BloodInventory
+from inventory.transfers import (
+    evaluate_and_dispatch_critical_stock_alerts,
+    get_critical_stock_thresholds,
+)
 from notifications.forms import NotificationForm
 from notifications.models import Notification
+from notifications.services import create_notification, send_notification_email
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse, QueryDict
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpResponse,
+    HttpResponseForbidden,
+    JsonResponse,
+    QueryDict,
+)
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.db.models.functions import Lower
@@ -77,6 +105,24 @@ def admin_dashboard(request):
     ).count()
     emergency_requests = BloodRequest.objects.filter(
         priority=BloodRequest.Priority.EMERGENCY
+    ).count()
+    active_emergency_broadcasts = (
+        EmergencyBroadcast.objects.filter(
+            status__in=[
+                EmergencyBroadcast.BroadcastStatus.ACTIVE,
+                EmergencyBroadcast.BroadcastStatus.CLAIMED,
+            ],
+            blood_request__status__in=OPEN_REQUEST_STATUSES,
+        )
+        .select_related("blood_request", "blood_request__requesting_hospital")
+        .order_by("-created_at", "-id")[:5]
+    )
+    active_emergency_count = EmergencyBroadcast.objects.filter(
+        status__in=[
+            EmergencyBroadcast.BroadcastStatus.ACTIVE,
+            EmergencyBroadcast.BroadcastStatus.CLAIMED,
+        ],
+        blood_request__status__in=OPEN_REQUEST_STATUSES,
     ).count()
     unread_notifications = Notification.objects.filter(is_read=False).count()
 
@@ -146,12 +192,15 @@ def admin_dashboard(request):
         "available_units": available_units,
         "pending_requests": pending_requests,
         "emergency_requests": emergency_requests,
+        "active_emergency_broadcasts": active_emergency_broadcasts,
+        "active_emergency_count": active_emergency_count,
         "total_requests": total_requests,
         "unread_notifications": unread_notifications,
         "recent_donors": recent_donors,
         "recent_requests": recent_requests,
         "inventory_by_group": inventory_by_group,
         "request_status_stats": request_status_stats,
+        "ai_insights_summary": generate_blood_demand_insights(),
     }
 
     return render(
@@ -272,9 +321,17 @@ def update_hospital_verification(request, hospital_id, status):
     hospital.save(update_fields=["verification_status", "updated_at"])
 
     if status == HospitalProfile.VerificationStatus.VERIFIED:
-        Notification.objects.create(
+        record_audit_event(
+            request=request,
+            actor=request.user,
+            action=AuditLog.ActionType.HOSPITAL_VERIFIED,
+            target_model="HospitalProfile",
+            target_id=str(hospital.id),
+            details=f"Verified hospital {hospital.hospital_name}.",
+        )
+        create_notification(
             recipient=hospital.user,
-            notification_type=Notification.NotificationType.SYSTEM,
+            notification_type=Notification.NotificationType.HOSPITAL_VERIFICATION,
             title="Hospital Account Verified",
             message=(
                 f"{hospital.hospital_name} has been verified by a LifeLink "
@@ -286,9 +343,17 @@ def update_hospital_verification(request, hospital_id, status):
             f"{hospital.hospital_name} has been successfully verified."
         )
     else:
-        Notification.objects.create(
+        record_audit_event(
+            request=request,
+            actor=request.user,
+            action=AuditLog.ActionType.HOSPITAL_REJECTED,
+            target_model="HospitalProfile",
+            target_id=str(hospital.id),
+            details=f"Rejected hospital {hospital.hospital_name}.",
+        )
+        create_notification(
             recipient=hospital.user,
-            notification_type=Notification.NotificationType.SYSTEM,
+            notification_type=Notification.NotificationType.HOSPITAL_VERIFICATION,
             title="Hospital Verification Update",
             message=(
                 f"Your hospital registration for {hospital.hospital_name} "
@@ -1611,7 +1676,7 @@ def update_request_status(request, request_id):
     blood_request.save(update_fields=update_fields)
 
     if status_changed:
-        Notification.objects.create(
+        create_notification(
             recipient=blood_request.requested_by,
             notification_type=Notification.NotificationType.REQUEST_UPDATE,
             title=f"Blood Request {blood_request.request_number} Updated",
@@ -1802,6 +1867,7 @@ def notification_add(request):
         form = NotificationForm(request.POST)
         if form.is_valid():
             notification = form.save()
+            send_notification_email(notification)
             messages.success(
                 request,
                 f"Notification \"{notification.title}\" has been sent to {notification.recipient.username}.",
@@ -1842,6 +1908,7 @@ def notification_edit(request, notification_id):
         form = NotificationForm(request.POST, instance=notification)
         if form.is_valid():
             notification = form.save()
+            send_notification_email(notification)
             messages.success(
                 request,
                 f"Notification \"{notification.title}\" has been updated.",
@@ -2118,6 +2185,20 @@ def admin_settings(request):
                     "Your password has been updated successfully.",
                 )
                 return redirect("admin_settings")
+        elif action == "create_backup":
+            call_command("backup_database", verbosity=0)
+            record_audit_event(
+                request=request,
+                actor=request.user,
+                action=AuditLog.ActionType.BACKUP_CREATED,
+                target_model="Database",
+                details="Manual JSON database backup triggered from Admin Settings.",
+            )
+            messages.success(
+                request,
+                "Database JSON snapshot created in backups/.",
+            )
+            return redirect("admin_settings")
 
     db_engine = settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1]
     system_info = {
@@ -2137,3 +2218,394 @@ def admin_settings(request):
             "system_info": system_info,
         },
     )
+
+
+@staff_admin_required("You are not authorized to access Emergency Command Center.")
+def emergency_management(request):
+    selected_status = request.GET.get("status", "").strip()
+    search_query = request.GET.get("q", "").strip()
+
+    if selected_status not in EmergencyBroadcast.BroadcastStatus.values:
+        selected_status = ""
+
+    broadcasts_qs = EmergencyBroadcast.objects.select_related(
+        "blood_request",
+        "blood_request__patient",
+        "blood_request__patient__user",
+        "blood_request__requesting_hospital",
+        "initiated_by",
+    )
+    if selected_status:
+        broadcasts_qs = broadcasts_qs.filter(status=selected_status)
+    if search_query:
+        broadcasts_qs = broadcasts_qs.filter(
+            Q(blood_request__request_number__icontains=search_query)
+            | Q(blood_request__blood_group__icontains=search_query)
+            | Q(notes__icontains=search_query)
+        )
+    broadcasts_qs = broadcasts_qs.order_by("-created_at", "-id")
+    page_obj = Paginator(broadcasts_qs, 10).get_page(request.GET.get("page"))
+
+    open_unbroadcasted_requests = (
+        BloodRequest.objects.filter(
+            status__in=OPEN_REQUEST_STATUSES,
+            emergency_broadcast__isnull=True,
+        )
+        .select_related("patient__user", "requesting_hospital")
+        .order_by("-priority", "required_by")[:12]
+    )
+
+    counts = EmergencyBroadcast.objects.aggregate(
+        total=Count("id"),
+        active=Count(
+            "id",
+            filter=Q(status=EmergencyBroadcast.BroadcastStatus.ACTIVE),
+        ),
+        claimed=Count(
+            "id",
+            filter=Q(status=EmergencyBroadcast.BroadcastStatus.CLAIMED),
+        ),
+        escalated=Count("id", filter=Q(escalated_count__gt=0)),
+    )
+
+    return render(
+        request,
+        "admin_dashboard/emergencies.html",
+        {
+            "broadcasts": page_obj.object_list,
+            "page_obj": page_obj,
+            "selected_status": selected_status,
+            "search_query": search_query,
+            "status_choices": EmergencyBroadcast.BroadcastStatus.choices,
+            "open_unbroadcasted_requests": open_unbroadcasted_requests,
+            "total_broadcasts": counts["total"] or 0,
+            "active_broadcasts": counts["active"] or 0,
+            "claimed_broadcasts": counts["claimed"] or 0,
+            "escalated_broadcasts": counts["escalated"] or 0,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to launch emergency broadcasts.")
+@require_POST
+def emergency_launch(request, request_id):
+    blood_request = get_object_or_404(BloodRequest, pk=request_id)
+    notes = request.POST.get("notes", "").strip()
+    alert_donors = request.POST.get("alert_donors", "1") in {
+        "1",
+        "true",
+        "on",
+        "yes",
+    }
+
+    try:
+        broadcast = launch_emergency_broadcast(
+            blood_request=blood_request,
+            actor=request.user,
+            notes=notes,
+            alert_eligible_donors=alert_donors,
+            allow_existing=False,
+        )
+        messages.success(
+            request,
+            f"Emergency broadcast launched for {blood_request.request_number}.",
+        )
+        return redirect("emergency_detail", broadcast_id=broadcast.id)
+    except EmergencyBroadcastError as exc:
+        messages.error(request, str(exc))
+        existing = EmergencyBroadcast.objects.filter(
+            blood_request=blood_request
+        ).first()
+        if existing:
+            return redirect("emergency_detail", broadcast_id=existing.id)
+        return redirect("emergency_management")
+
+
+@staff_admin_required("You are not authorized to view emergency broadcast details.")
+def emergency_detail(request, broadcast_id):
+    broadcast = get_object_or_404(
+        EmergencyBroadcast.objects.select_related(
+            "blood_request",
+            "blood_request__patient",
+            "blood_request__patient__user",
+            "blood_request__requesting_hospital",
+            "initiated_by",
+        ),
+        pk=broadcast_id,
+    )
+    hospital_targets = broadcast.hospital_targets.select_related(
+        "hospital", "responded_by"
+    ).order_by("distance_km", "-matching_available_units", "id")
+    donor_alerts = (
+        DonorAlert.objects.filter(blood_request=broadcast.blood_request)
+        .select_related("donor", "donor__user", "hospital")
+        .order_by("-created_at", "-id")
+    )
+    activity_logs = broadcast.activity_logs.select_related("actor").order_by(
+        "-created_at", "-id"
+    )
+    can_escalate = (
+        broadcast.escalation_level
+        != EmergencyBroadcast.EscalationLevel.LEVEL_3_CRITICAL
+        and broadcast.status
+        not in {
+            EmergencyBroadcast.BroadcastStatus.RESOLVED,
+            EmergencyBroadcast.BroadcastStatus.CLOSED,
+        }
+        and broadcast.blood_request.status in OPEN_REQUEST_STATUSES
+    )
+
+    return render(
+        request,
+        "admin_dashboard/emergency_detail.html",
+        {
+            "broadcast": broadcast,
+            "blood_request": broadcast.blood_request,
+            "hospital_targets": hospital_targets,
+            "donor_alerts": donor_alerts,
+            "activity_logs": activity_logs,
+            "can_escalate": can_escalate,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to escalate emergency broadcasts.")
+@require_POST
+def emergency_escalate(request, broadcast_id):
+    notes = request.POST.get("notes", "").strip()
+    try:
+        broadcast = escalate_emergency_broadcast(
+            broadcast_id=broadcast_id,
+            actor=request.user,
+            notes=notes,
+        )
+        messages.success(
+            request,
+            f"Broadcast escalated to {broadcast.get_escalation_level_display()}.",
+        )
+    except EmergencyBroadcastError as exc:
+        messages.error(request, str(exc))
+
+    return redirect("emergency_detail", broadcast_id=broadcast_id)
+
+
+@staff_admin_required("You are not authorized to access AI demand insights.")
+def ai_insights(request):
+    insights = generate_blood_demand_insights()
+    return render(
+        request,
+        "admin_dashboard/ai_insights.html",
+        {"insights": insights},
+    )
+
+
+@staff_admin_required("You are not authorized to dispatch AI shortage alerts.")
+@require_POST
+def ai_insights_notify(request):
+    insights = generate_blood_demand_insights()
+    sent_count = dispatch_shortage_alerts_to_admins(insights=insights)
+    if sent_count:
+        messages.success(
+            request,
+            f"Dispatched predicted shortage alerts to {sent_count} administrator account(s).",
+        )
+    else:
+        messages.info(
+            request,
+            "No new shortage alerts sent (either stock is adequate or alerts were already issued within 24 hours).",
+        )
+    return redirect("ai_insights")
+
+
+@staff_admin_required("You are not authorized to access critical stock alerts.")
+def admin_critical_stock_alerts(request):
+    if request.method == "POST":
+        result = evaluate_and_dispatch_critical_stock_alerts(
+            send_admin_summary=True
+        )
+        messages.success(
+            request,
+            f"Critical stock evaluation completed ({result['notifications_sent']} new alert(s) dispatched).",
+        )
+        return redirect("admin_critical_stock_alerts")
+
+    result = evaluate_and_dispatch_critical_stock_alerts(
+        send_admin_summary=False
+    )
+    thresholds_list = sorted(get_critical_stock_thresholds().items())
+    return render(
+        request,
+        "admin_dashboard/critical_alerts.html",
+        {
+            "thresholds": thresholds_list,
+            "hospital_alerts": result["hospital_alerts"],
+        },
+    )
+
+
+@login_required
+def hospital_certificate_download(request, hospital_id):
+    """Serve a hospital registration certificate strictly to staff admins or the owning hospital."""
+    hospital = get_object_or_404(
+        HospitalProfile.objects.select_related("user"),
+        id=hospital_id,
+    )
+    is_staff_admin = (
+        request.user.role == User.Role.ADMIN and request.user.is_staff
+    )
+    owning_hospital = getattr(request.user, "hospital_profile", None)
+    is_owner = (
+        request.user.role == User.Role.HOSPITAL
+        and owning_hospital is not None
+        and owning_hospital.id == hospital.id
+    )
+    if not (is_staff_admin or is_owner):
+        return HttpResponseForbidden(
+            "You are not authorized to access this hospital certificate."
+        )
+
+    if not hospital.registration_certificate:
+        raise Http404("No registration certificate uploaded for this hospital.")
+
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    try:
+        file_path = Path(hospital.registration_certificate.path).resolve()
+        file_path.relative_to(media_root)
+    except (ValueError, NotImplementedError, AttributeError) as exc:
+        raise Http404("Certificate path is invalid.") from exc
+
+    if not file_path.is_file():
+        raise Http404("Certificate file not found on disk.")
+
+    record_audit_event(
+        request=request,
+        actor=request.user,
+        action=AuditLog.ActionType.CERTIFICATE_ACCESSED,
+        target_model="HospitalProfile",
+        target_id=str(hospital.id),
+        details=f"Accessed registration certificate for {hospital.hospital_name}.",
+    )
+
+    as_attachment = request.GET.get("download") == "1"
+    return FileResponse(
+        open(file_path, "rb"),
+        as_attachment=as_attachment,
+        filename=os.path.basename(file_path),
+    )
+
+
+@staff_admin_required("You are not authorized to view audit logs.")
+def audit_logs(request):
+    """Read-only searchable security & operational audit log viewer."""
+    search_query = request.GET.get("q", "").strip()
+    selected_action = request.GET.get("action", "").strip()
+
+    logs_qs = AuditLog.objects.select_related("actor").all()
+    if search_query:
+        logs_qs = logs_qs.filter(
+            Q(actor__username__icontains=search_query)
+            | Q(target_model__icontains=search_query)
+            | Q(target_id__icontains=search_query)
+            | Q(details__icontains=search_query)
+            | Q(ip_address__icontains=search_query)
+        )
+    if selected_action:
+        logs_qs = logs_qs.filter(action=selected_action)
+
+    paginator = Paginator(logs_qs, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "admin_dashboard/audit_logs.html",
+        {
+            "page_obj": page_obj,
+            "logs": page_obj.object_list,
+            "search_query": search_query,
+            "selected_action": selected_action,
+            "action_choices": AuditLog.ActionType.choices,
+            "total_logs": AuditLog.objects.count(),
+        },
+    )
+
+
+def pwa_manifest(request):
+    """Web App Manifest for installable LifeLink PWA experience."""
+    manifest = {
+        "name": "LifeLink Blood Bank & Coordination Platform",
+        "short_name": "LifeLink",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#f6f8fb",
+        "theme_color": "#d62839",
+        "orientation": "portrait-primary",
+        "description": "Connected blood bank inventory, emergency requests, and donor coordination.",
+        "icons": [
+            {
+                "src": "/static/icons/lifelink-icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any maskable",
+            }
+        ],
+    }
+    return JsonResponse(
+        manifest,
+        content_type="application/manifest+json",
+    )
+
+
+def pwa_service_worker(request):
+    """Serve root-scoped service worker caching only static assets and offline fallback."""
+    sw_source = """const CACHE_NAME = 'lifelink-static-v1';
+const OFFLINE_URL = '/offline/';
+const PRECACHE_URLS = [
+  OFFLINE_URL,
+  '/static/css/style.css',
+  '/static/icons/lifelink-icon.svg'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Never cache authenticated portals, admin views, or AI/API responses.
+  if (url.pathname.startsWith('/static/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => cached || fetch(event.request))
+    );
+    return;
+  }
+
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match(OFFLINE_URL))
+    );
+  }
+});
+"""
+    response = HttpResponse(sw_source, content_type="application/javascript")
+    response["Service-Worker-Allowed"] = "/"
+    return response
+
+
+def pwa_offline(request):
+    """Offline fallback page shown when navigation fails without network."""
+    return render(request, "offline.html")

@@ -1,16 +1,32 @@
+from datetime import date, timedelta
+import json
 import re
+import tempfile
 from pathlib import Path
 
 from django.conf import settings
-from django.test import SimpleTestCase, TestCase
+from django.core import mail
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import User
+from donors.models import DonationRecord, DonorAlert, DonorProfile
+from donors.services import DonorAlertError, send_donor_emergency_alert
+from hospitals.models import HospitalProfile
+from inventory.models import BloodInventory
+from notifications.models import Notification
+from patients.models import PatientProfile
+from requests_app.models import BloodRequest
+from .models import AuditLog, User
 
 
 class AdminUrlConfigurationTests(SimpleTestCase):
     detail_route_kwargs = {
         "hospital_details": {"hospital_id": 1},
+        "hospital_certificate_download": {"hospital_id": 1},
         "update_hospital_verification": {
             "hospital_id": 1,
             "status": "VERIFIED",
@@ -35,6 +51,34 @@ class AdminUrlConfigurationTests(SimpleTestCase):
         "notification_edit": {"notification_id": 1},
         "notification_toggle_read": {"notification_id": 1},
         "notification_delete": {"notification_id": 1},
+        "patient_request_detail": {"request_id": 1},
+        "patient_request_cancel": {"request_id": 1},
+        "hospital_inventory_detail": {"inventory_id": 1},
+        "hospital_inventory_edit": {"inventory_id": 1},
+        "hospital_inventory_testing": {"inventory_id": 1},
+        "hospital_inventory_status": {"inventory_id": 1},
+        "hospital_request_detail": {"request_id": 1},
+        "hospital_request_review": {"request_id": 1},
+        "donor_donation_certificate": {"record_id": 1},
+        "notification_inbox_detail": {"notification_id": 1},
+        "notification_inbox_toggle_read": {"notification_id": 1},
+        "hospital_request_allocate": {"request_id": 1},
+        "hospital_allocation_issue": {"request_id": 1, "allocation_id": 1},
+        "hospital_allocation_release": {"request_id": 1, "allocation_id": 1},
+        "hospital_send_donor_alert": {"donor_id": 1},
+        "donor_alert_respond": {"alert_id": 1},
+        "hospital_emergency_respond": {"target_id": 1},
+        "emergency_launch": {"request_id": 1},
+        "emergency_detail": {"broadcast_id": 1},
+        "emergency_escalate": {"broadcast_id": 1},
+        "donor_certificate_verify": {"token": "sampletoken"},
+        "donor_camp_register": {"camp_id": 1},
+        "donor_camp_cancel": {"camp_id": 1},
+        "donor_appointment_cancel": {"appointment_id": 1},
+        "hospital_camp_detail": {"camp_id": 1},
+        "hospital_camp_attendance": {"camp_id": 1, "reg_id": 1},
+        "hospital_appointment_status": {"appointment_id": 1},
+        "hospital_transfer_action": {"transfer_id": 1},
     }
 
     def test_all_template_url_names_are_registered(self):
@@ -456,3 +500,464 @@ class CustomAdminUserCrudReportsSettingsTests(TestCase):
         self.assertRedirects(pw_resp, reverse("admin_settings"))
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.check_password("new-secure-pass-456"))
+
+
+class PhaseTenSecurityProductionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.admin = User.objects.create_superuser(
+            username="p10-admin",
+            email="p10-admin@example.com",
+            password="test-password-123",
+        )
+        self.hospital_owner = User.objects.create_user(
+            username="p10-hosp1",
+            email="p10-hosp1@example.com",
+            password="test-password-123",
+            role=User.Role.HOSPITAL,
+        )
+        self.other_hospital_user = User.objects.create_user(
+            username="p10-hosp2",
+            email="p10-hosp2@example.com",
+            password="test-password-123",
+            role=User.Role.HOSPITAL,
+        )
+        self.individual_user = User.objects.create_user(
+            username="p10-indiv",
+            email="p10-indiv@example.com",
+            password="test-password-123",
+            role=User.Role.INDIVIDUAL,
+        )
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_protected_hospital_certificate_access_control_and_audit(self):
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                cert_file = SimpleUploadedFile(
+                    "license_cert.pdf",
+                    b"%PDF-1.4\n%LifeLink Test Certificate\n",
+                    content_type="application/pdf",
+                )
+                hospital = HospitalProfile.objects.create(
+                    user=self.hospital_owner,
+                    hospital_name="Protected Cert Hospital",
+                    registration_number="REG-P10-001",
+                    hospital_type=HospitalProfile.HospitalType.PRIVATE,
+                    contact_person="Dr. Alice",
+                    contact_email="p10-hosp1@example.com",
+                    contact_phone="9876543210",
+                    registration_certificate=cert_file,
+                    address="123 Medical Road",
+                    district="Ernakulam",
+                    city="Kochi",
+                    state="Kerala",
+                    postal_code="682001",
+                )
+                other_hospital = HospitalProfile.objects.create(
+                    user=self.other_hospital_user,
+                    hospital_name="Other Hospital",
+                    registration_number="REG-P10-002",
+                    hospital_type=HospitalProfile.HospitalType.PRIVATE,
+                    contact_person="Dr. Bob",
+                    contact_email="p10-hosp2@example.com",
+                    contact_phone="9876543211",
+                    address="456 Health Road",
+                    district="Ernakulam",
+                    city="Kochi",
+                    state="Kerala",
+                    postal_code="682002",
+                )
+                self.assertTrue(other_hospital.id)
+
+                cert_url = reverse(
+                    "hospital_certificate_download",
+                    kwargs={"hospital_id": hospital.id},
+                )
+
+                # Anonymous user redirected to login
+                anon_resp = self.client.get(cert_url)
+                self.assertEqual(anon_resp.status_code, 302)
+
+                # Individual user denied (403)
+                self.client.force_login(self.individual_user)
+                indiv_resp = self.client.get(cert_url)
+                self.assertEqual(indiv_resp.status_code, 403)
+
+                # Different hospital denied (403)
+                self.client.force_login(self.other_hospital_user)
+                other_resp = self.client.get(cert_url)
+                self.assertEqual(other_resp.status_code, 403)
+
+                # Owning hospital allowed (200)
+                self.client.force_login(self.hospital_owner)
+                owner_resp = self.client.get(cert_url)
+                self.assertEqual(owner_resp.status_code, 200)
+                owner_bytes = b"".join(owner_resp.streaming_content)
+                self.assertIn(b"%PDF-1.4", owner_bytes)
+                if getattr(owner_resp, "file_to_stream", None):
+                    owner_resp.file_to_stream.close()
+
+                # Staff admin allowed (200) + audit logged
+                self.client.force_login(self.admin)
+                admin_resp = self.client.get(f"{cert_url}?download=1")
+                self.assertEqual(admin_resp.status_code, 200)
+                admin_bytes = b"".join(admin_resp.streaming_content)
+                self.assertIn(b"%PDF-1.4", admin_bytes)
+                if getattr(admin_resp, "file_to_stream", None):
+                    admin_resp.file_to_stream.close()
+
+                self.assertEqual(
+                    AuditLog.objects.filter(
+                        action=AuditLog.ActionType.CERTIFICATE_ACCESSED,
+                        target_id=str(hospital.id),
+                    ).count(),
+                    2,
+                )
+
+    @override_settings(LIFELINK_LOGIN_RATE_LIMIT=3, LIFELINK_LOGIN_RATE_WINDOW_SECONDS=300)
+    def test_login_rate_limiting_and_audit_logging(self):
+        login_url = reverse("login")
+        for _ in range(3):
+            resp = self.client.post(
+                login_url,
+                {"username": "p10-indiv", "password": "wrong-password"},
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked_resp = self.client.post(
+            login_url,
+            {"username": "p10-indiv", "password": "wrong-password"},
+        )
+        self.assertEqual(blocked_resp.status_code, 429)
+        self.assertContains(blocked_resp, "Too many failed login attempts", status_code=429)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action=AuditLog.ActionType.LOGIN_FAILED
+            ).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action=AuditLog.ActionType.LOGIN_RATE_LIMITED
+            ).exists()
+        )
+
+    def test_password_reset_flow_and_audit_log(self):
+        resp = self.client.get(reverse("password_reset"))
+        self.assertEqual(resp.status_code, 200)
+
+        post_resp = self.client.post(
+            reverse("password_reset"),
+            {"email": "p10-indiv@example.com"},
+        )
+        self.assertRedirects(post_resp, reverse("password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action=AuditLog.ActionType.PASSWORD_RESET_REQUESTED
+            ).exists()
+        )
+
+        # Extract uid/token link from reset email and complete reset
+        match = re.search(
+            r"(/accounts/reset/[^/]+/[^/\s]+/)",
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match)
+        confirm_page = self.client.get(match.group(1), follow=True)
+        self.assertEqual(confirm_page.status_code, 200)
+
+        confirm_url = confirm_page.redirect_chain[-1][0]
+        save_resp = self.client.post(
+            confirm_url,
+            {
+                "new_password1": "ResetStrongPass#2026",
+                "new_password2": "ResetStrongPass#2026",
+            },
+        )
+        self.assertRedirects(save_resp, reverse("password_reset_complete"))
+        self.individual_user.refresh_from_db()
+        self.assertTrue(
+            self.individual_user.check_password("ResetStrongPass#2026")
+        )
+
+    def test_audit_log_viewer_and_database_backup_command(self):
+        self.client.force_login(self.individual_user)
+        denied = self.client.get(reverse("audit_logs"))
+        self.assertEqual(denied.status_code, 302)
+
+        with tempfile.TemporaryDirectory() as tmp_backup_dir:
+            out_path = Path(tmp_backup_dir) / "test_backup.json"
+            call_command("backup_database", output=str(out_path), verbosity=0)
+            self.assertTrue(out_path.exists())
+            parsed = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertIsInstance(parsed, list)
+            self.assertTrue(len(parsed) > 0)
+
+        self.client.force_login(self.admin)
+        viewer = self.client.get(
+            reverse("audit_logs"),
+            {"action": AuditLog.ActionType.BACKUP_CREATED},
+        )
+        self.assertEqual(viewer.status_code, 200)
+        self.assertContains(viewer, "Database Backup Exported")
+
+    def test_multilingual_switching_and_pwa_endpoints(self):
+        # Switch to Malayalam
+        lang_resp = self.client.post(
+            reverse("set_language"),
+            {"language": "ml", "next": reverse("home")},
+            follow=True,
+        )
+        self.assertEqual(lang_resp.status_code, 200)
+        self.assertContains(lang_resp, "ലോഗിൻ")
+
+        # Switch back to English
+        en_resp = self.client.post(
+            reverse("set_language"),
+            {"language": "en", "next": reverse("home")},
+            follow=True,
+        )
+        self.assertEqual(en_resp.status_code, 200)
+        self.assertContains(en_resp, "Login")
+
+        # PWA endpoints
+        manifest_resp = self.client.get(reverse("pwa_manifest"))
+        self.assertEqual(manifest_resp.status_code, 200)
+        self.assertEqual(manifest_resp.json()["short_name"], "LifeLink")
+
+        sw_resp = self.client.get(reverse("pwa_service_worker"))
+        self.assertEqual(sw_resp.status_code, 200)
+        self.assertEqual(sw_resp["Service-Worker-Allowed"], "/")
+        self.assertIn("lifelink-static-v1", sw_resp.content.decode("utf-8"))
+
+        offline_resp = self.client.get(reverse("pwa_offline"))
+        self.assertEqual(offline_resp.status_code, 200)
+        self.assertContains(offline_resp, "LIFELINK PWA")
+        self.assertEqual(offline_resp["X-Frame-Options"], "DENY")
+
+
+class FinalIntegrationAuditTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.today = timezone.localdate()
+        self.admin = User.objects.create_superuser(
+            username="int-admin",
+            email="int-admin@example.com",
+            password="test-password-123",
+        )
+        self.hosp_user = User.objects.create_user(
+            username="int-hosp",
+            email="int-hosp@example.com",
+            password="test-password-123",
+            role=User.Role.HOSPITAL,
+        )
+        self.hospital = HospitalProfile.objects.create(
+            user=self.hosp_user,
+            hospital_name="Integration Medical Center",
+            registration_number="INT-HOSP-01",
+            hospital_type=HospitalProfile.HospitalType.GOVERNMENT,
+            contact_person="Dr. Rao",
+            contact_email="int-hosp@example.com",
+            contact_phone="9876511111",
+            address="10 Health Ave",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+        )
+        self.patient_user = User.objects.create_user(
+            username="int-patient",
+            email="int-patient@example.com",
+            password="test-password-123",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.patient = PatientProfile.objects.create(
+            user=self.patient_user,
+            date_of_birth=date(1994, 3, 15),
+            gender=PatientProfile.Gender.FEMALE,
+            address="20 Main St",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            emergency_contact_name="Contact A",
+            emergency_contact_phone="9876522222",
+        )
+        self.donor_user = User.objects.create_user(
+            username="int-donor",
+            email="int-donor@example.com",
+            password="test-password-123",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.donor = DonorProfile.objects.create(
+            user=self.donor_user,
+            date_of_birth=date(1993, 7, 20),
+            gender=DonorProfile.Gender.MALE,
+            blood_group="O-",
+            address="30 Donor Rd",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            is_available=True,
+            location_sharing_consent=True,
+            contact_consent=True,
+        )
+
+    def test_cross_role_lifecycle_permissions_cooldown_and_no_unintended_admin_links(self):
+        # 1. Patient submits blood request targeting hospital
+        self.client.force_login(self.patient_user)
+        sub_resp = self.client.post(
+            reverse("patient_request_create"),
+            {
+                "blood_group": "O-",
+                "component": BloodRequest.Component.WHOLE_BLOOD,
+                "units_required": 2,
+                "required_by": (self.today + timedelta(days=1)).isoformat(),
+                "priority": BloodRequest.Priority.EMERGENCY,
+                "reason": "Trauma surgery",
+                "requesting_hospital": "",
+                "additional_info": "Audit e2e lifecycle",
+            },
+        )
+        self.assertEqual(sub_resp.status_code, 302)
+        blood_req = BloodRequest.objects.get(patient=self.patient)
+
+        # Patient portal pages must never expose /admin/ navigation
+        pat_dash = self.client.get(reverse("patient_dashboard"))
+        self.assertEqual(pat_dash.status_code, 200)
+        self.assertNotContains(pat_dash, 'href="/admin/"')
+
+        # 2. Donor portal check & no /admin/ links
+        self.client.force_login(self.donor_user)
+        donor_dash = self.client.get(reverse("donor_dashboard"))
+        self.assertEqual(donor_dash.status_code, 200)
+        self.assertNotContains(donor_dash, 'href="/admin/"')
+
+        # 3. Admin verifies hospital via custom dashboard (creates audit log + notification)
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse(
+                "update_hospital_verification",
+                args=[self.hospital.id, HospitalProfile.VerificationStatus.VERIFIED],
+            )
+        )
+        self.hospital.refresh_from_db()
+        self.assertEqual(
+            self.hospital.verification_status,
+            HospitalProfile.VerificationStatus.VERIFIED,
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                action=AuditLog.ActionType.HOSPITAL_VERIFIED,
+                target_id=str(self.hospital.id),
+            ).exists()
+        )
+
+        # Custom admin pages render custom routes (only explicit maintenance panel links to /admin/)
+        req_page = self.client.get(reverse("request_management"))
+        self.assertEqual(req_page.status_code, 200)
+        self.assertNotContains(req_page, "/admin/requests_app/bloodrequest/")
+
+        # Assign hospital to request and verify donor emergency alert cooldown
+        blood_req.requesting_hospital = self.hospital
+        blood_req.save(update_fields=["requesting_hospital", "updated_at"])
+
+        alert = send_donor_emergency_alert(
+            hospital=self.hospital,
+            donor=self.donor,
+            sent_by=self.hosp_user,
+            message="Urgent O- blood needed at Integration Medical Center.",
+            blood_request=blood_req,
+        )
+        self.assertEqual(DonorAlert.objects.filter(id=alert.id).count(), 1)
+        with self.assertRaises(DonorAlertError):
+            send_donor_emergency_alert(
+                hospital=self.hospital,
+                donor=self.donor,
+                sent_by=self.hosp_user,
+                message="Duplicate spam alert test.",
+                blood_request=blood_req,
+            )
+
+        # 4. Hospital adds stock, portal has zero /admin/ links, reserves & issues stock
+        self.client.force_login(self.hosp_user)
+        hosp_dash = self.client.get(reverse("hospital_dashboard"))
+        self.assertEqual(hosp_dash.status_code, 200)
+        self.assertNotContains(hosp_dash, 'href="/admin/"')
+
+        batch = BloodInventory.objects.create(
+            hospital=self.hospital,
+            blood_group="O-",
+            component=BloodInventory.Component.WHOLE_BLOOD,
+            batch_number="INT-BATCH-01",
+            units_available=5,
+            collection_date=self.today,
+            expiry_date=self.today + timedelta(days=30),
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+            inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
+        )
+        self.client.post(
+            reverse("hospital_request_allocate", args=[blood_req.id]),
+            {"mode": "auto", "clinical_notes": "Reserved O- WB"},
+        )
+        allocation = blood_req.allocations.get()
+        self.client.post(
+            reverse(
+                "hospital_allocation_issue",
+                args=[blood_req.id, allocation.id],
+            ),
+            {"units_to_issue": 2, "crossmatch_verified": "on"},
+        )
+        blood_req.refresh_from_db()
+        batch.refresh_from_db()
+        self.assertEqual(blood_req.status, BloodRequest.RequestStatus.FULFILLED)
+        self.assertEqual(batch.units_available, 3)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.patient_user, related_request=blood_req
+            ).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.ActionType.STOCK_ALLOCATED).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.ActionType.STOCK_ISSUED).exists()
+        )
+
+
+class FinalBackupRecoveryTransactionTests(TransactionTestCase):
+    def test_backup_database_and_loaddata_recovery_roundtrip(self):
+        restored_user = User.objects.create_user(
+            username="backup-recover-user",
+            email="recover@example.com",
+            password="RecoverPassword#123",
+            role=User.Role.INDIVIDUAL,
+        )
+        AuditLog.objects.create(
+            actor=restored_user,
+            action=AuditLog.ActionType.LOGIN_SUCCESS,
+            target_model="User",
+            target_id=str(restored_user.id),
+            details="Backup recovery check entry",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            backup_file = Path(tmp_dir) / "recovery_snapshot.json"
+            call_command("backup_database", output=str(backup_file), verbosity=0)
+            self.assertTrue(backup_file.exists())
+
+            call_command("flush", verbosity=0, interactive=False)
+            self.assertEqual(User.objects.count(), 0)
+
+            call_command("loaddata", str(backup_file), verbosity=0)
+            loaded = User.objects.filter(username="backup-recover-user").first()
+            self.assertIsNotNone(loaded)
+            self.assertEqual(
+                AuditLog.objects.filter(
+                    actor=loaded, details="Backup recovery check entry"
+                ).count(),
+                1,
+            )

@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User
+from .models import AuditLog, User
 
 
 @admin.register(User)
@@ -44,4 +44,27 @@ class CustomUserAdmin(UserAdmin):
                 'phone_number',
             )
         }),
+    )
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = (
+        'created_at',
+        'action',
+        'actor',
+        'target_model',
+        'target_id',
+        'ip_address',
+    )
+    list_filter = ('action',)
+    search_fields = ('actor__username', 'target_model', 'target_id', 'details')
+    readonly_fields = (
+        'actor',
+        'action',
+        'target_model',
+        'target_id',
+        'ip_address',
+        'details',
+        'created_at',
     )

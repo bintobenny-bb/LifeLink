@@ -1,0 +1,83 @@
+<aside class="portal-sidebar">
+    <a href="{% url 'home' %}" class="portal-brand">
+        <span class="portal-brand-icon">+</span>
+        <span>LifeLink</span>
+    </a>
+
+    <div class="portal-role-badge">
+        <i class="fa-solid fa-bell" aria-hidden="true"></i>
+        <span>
+            {% if request.user.role == 'ADMIN' and request.user.is_staff %}
+            Admin Notifications
+            {% elif request.user.role == 'HOSPITAL' %}
+            Hospital Portal
+            {% else %}
+            Member Notifications
+            {% endif %}
+        </span>
+    </div>
+
+    <div class="portal-nav-label">NOTIFICATIONS</div>
+
+    <nav class="portal-nav">
+        <a href="{% url 'notification_inbox' %}" class="portal-link active" aria-current="page">
+            <i class="fa-solid fa-inbox"></i>
+            <span>My Inbox ({{ portal_unread_notifications_count }})</span>
+        </a>
+
+        {% if request.user.role == 'ADMIN' and request.user.is_staff %}
+        <a href="{% url 'admin_dashboard' %}" class="portal-link">
+            <i class="fa-solid fa-chart-pie"></i>
+            <span>Admin Overview</span>
+        </a>
+        <a href="{% url 'notification_management' %}" class="portal-link">
+            <i class="fa-solid fa-bullhorn"></i>
+            <span>Admin Notification Console</span>
+        </a>
+        {% elif request.user.role == 'HOSPITAL' %}
+        <a href="{% url 'hospital_dashboard' %}" class="portal-link">
+            <i class="fa-solid fa-house-medical"></i>
+            <span>Hospital Dashboard</span>
+        </a>
+        <a href="{% url 'hospital_inventory_list' %}" class="portal-link">
+            <i class="fa-solid fa-droplet"></i>
+            <span>Blood Inventory</span>
+        </a>
+        <a href="{% url 'hospital_request_list' %}" class="portal-link">
+            <i class="fa-solid fa-file-medical"></i>
+            <span>Assigned Requests</span>
+        </a>
+        {% else %}
+        <a href="{% url 'dashboard' %}" class="portal-link">
+            <i class="fa-solid fa-grip"></i>
+            <span>Member Hub</span>
+        </a>
+        {% if request.user.donor_profile %}
+        <a href="{% url 'donor_dashboard' %}" class="portal-link">
+            <i class="fa-solid fa-hand-holding-medical"></i>
+            <span>Donor Portal</span>
+        </a>
+        {% endif %}
+        {% if request.user.patient_profile %}
+        <a href="{% url 'patient_dashboard' %}" class="portal-link">
+            <i class="fa-solid fa-user-injured"></i>
+            <span>Patient Portal</span>
+        </a>
+        {% endif %}
+        {% endif %}
+    </nav>
+
+    <div class="portal-sidebar-bottom">
+        <a href="{% url 'home' %}" class="portal-link">
+            <i class="fa-solid fa-globe"></i>
+            <span>Public Home</span>
+        </a>
+        <form method="POST" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="portal-link portal-logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Logout</span>
+            </button>
+        </form>
+    </div>
+</aside>

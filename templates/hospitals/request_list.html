@@ -1,0 +1,184 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Assigned Blood Requests | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="requests" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Assigned Blood Requests</h1>
+                    <p>Review incoming requests routed to {{ hospital.hospital_name }} and update fulfillment progress.</p>
+                </div>
+                <a href="{% url 'hospital_inventory_list' %}?scope=available" class="portal-secondary-btn">
+                    <i class="fa-solid fa-droplet"></i> View Available Stock
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-stats-grid" aria-label="Assigned request statistics">
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-file-medical"></i></div>
+                    <div>
+                        <p>Total Assigned</p>
+                        <h2>{{ total_assigned }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-clock"></i></div>
+                    <div>
+                        <p>Incoming / In Review</p>
+                        <h2>{{ incoming_count }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon purple"><i class="fa-solid fa-circle-check"></i></div>
+                    <div>
+                        <p>Approved / Partial</p>
+                        <h2>{{ approved_count }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-heart-pulse"></i></div>
+                    <div>
+                        <p>Fulfilled</p>
+                        <h2>{{ fulfilled_count }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-card">
+                <form method="GET" class="portal-filter-form">
+                    <input type="search" name="q" value="{{ search_query }}" placeholder="Search request ID, patient, or reason..." aria-label="Search assigned requests">
+
+                    <select name="blood_group" aria-label="Filter by blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="priority" aria-label="Filter by priority">
+                        <option value="">All priorities</option>
+                        {% for value, label in priority_choices %}
+                        <option value="{{ value }}" {% if selected_priority == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="status" aria-label="Filter by status">
+                        <option value="">All statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="sort" aria-label="Sort requests">
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Newest first</option>
+                        <option value="required_asc" {% if selected_sort == "required_asc" %}selected{% endif %}>Required By: Soonest</option>
+                        <option value="units_desc" {% if selected_sort == "units_desc" %}selected{% endif %}>Most Units First</option>
+                    </select>
+
+                    <button type="submit" class="portal-primary-btn">Apply</button>
+                    <a href="{% url 'hospital_request_list' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                {% if blood_requests %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Patient</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units</th>
+                                <th>Priority</th>
+                                <th>Required By</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for req in blood_requests %}
+                            <tr>
+                                <td><span class="mono-code">{{ req.request_number }}</span></td>
+                                <td>{{ req.patient.user.get_full_name|default:req.patient.user.username }}</td>
+                                <td><span class="pill-badge red">{{ req.get_blood_group_display }}</span></td>
+                                <td>{{ req.get_component_display }}</td>
+                                <td><strong>{{ req.units_required }}</strong></td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.priority == 'EMERGENCY' %}red
+                                        {% elif req.priority == 'URGENT' %}orange
+                                        {% else %}blue{% endif %}">
+                                        {{ req.get_priority_display }}
+                                    </span>
+                                </td>
+                                <td>{{ req.required_by|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.status == 'FULFILLED' or req.status == 'APPROVED' %}green
+                                        {% elif req.status == 'REJECTED' or req.status == 'CANCELLED' %}red
+                                        {% elif req.status == 'UNDER_REVIEW' or req.status == 'PARTIALLY_FULFILLED' %}purple
+                                        {% else %}orange{% endif %}">
+                                        {{ req.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="{% url 'hospital_request_detail' req.id %}" class="portal-secondary-btn">
+                                        Review &amp; Update
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="portal-pagination" aria-label="Assigned request pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ filtered_count }} total)</span>
+                    <div style="display:flex;gap:8px;">
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}">Previous</a>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}">Next</a>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+                {% else %}
+                <div class="portal-empty">
+                    <p>No blood requests assigned to your hospital match these filters.</p>
+                </div>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

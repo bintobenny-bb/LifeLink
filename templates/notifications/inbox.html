@@ -1,0 +1,183 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notification Inbox | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "notifications/_portal_sidebar.html" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Notification Inbox</h1>
+                    <p>Review alerts, blood request updates, reminders, and verification notices for your account.</p>
+                </div>
+
+                <form method="POST" action="{% url 'notification_inbox_mark_all_read' %}" style="margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="portal-primary-btn">
+                        <i class="fa-solid fa-check-double"></i> Mark All as Read
+                    </button>
+                </form>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-stats-grid" aria-label="Notification inbox statistics">
+                <a href="{% url 'notification_inbox' %}" class="portal-stat-card" style="text-decoration:none;color:inherit;">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-bell"></i></div>
+                    <div>
+                        <p>Total Notifications</p>
+                        <h2>{{ total_notifications }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'notification_inbox' %}?read_status=unread" class="portal-stat-card" style="text-decoration:none;color:inherit;">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-envelope-open-text"></i></div>
+                    <div>
+                        <p>Unread</p>
+                        <h2>{{ unread_notifications }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'notification_inbox' %}?read_status=read" class="portal-stat-card" style="text-decoration:none;color:inherit;">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-check"></i></div>
+                    <div>
+                        <p>Read</p>
+                        <h2>{{ read_notifications }}</h2>
+                    </div>
+                </a>
+
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon purple"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <p>Priority Alerts</p>
+                        <h2>{{ alert_notifications }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-card">
+                <form method="GET" class="portal-filter-form">
+                    <input type="search" name="q" value="{{ search_query }}" placeholder="Search title, message, or request ID..." aria-label="Search notifications">
+
+                    <select name="notification_type" aria-label="Filter by notification category">
+                        <option value="">All categories</option>
+                        {% for value, label in type_choices %}
+                        <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="read_status" aria-label="Filter by read status">
+                        <option value="">All status</option>
+                        <option value="unread" {% if selected_read_status == 'unread' %}selected{% endif %}>Unread only</option>
+                        <option value="read" {% if selected_read_status == 'read' %}selected{% endif %}>Read only</option>
+                    </select>
+
+                    <select name="sort" aria-label="Sort notifications">
+                        <option value="newest" {% if selected_sort == 'newest' %}selected{% endif %}>Newest first</option>
+                        <option value="oldest" {% if selected_sort == 'oldest' %}selected{% endif %}>Oldest first</option>
+                    </select>
+
+                    <button type="submit" class="portal-primary-btn">Apply</button>
+                    <a href="{% url 'notification_inbox' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                {% if notifications_list %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Status</th>
+                                <th>Category</th>
+                                <th>Title &amp; Summary</th>
+                                <th>Received</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in notifications_list %}
+                            <tr>
+                                <td>
+                                    <span class="pill-badge {% if item.is_read %}gray{% else %}red{% endif %}">
+                                        {% if item.is_read %}Read{% else %}Unread{% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if item.notification_type == 'EMERGENCY' or item.notification_type == 'INVENTORY_ALERT' or item.notification_type == 'DONOR_ALERT' %}orange
+                                        {% elif item.notification_type == 'HOSPITAL_VERIFICATION' %}purple
+                                        {% else %}blue{% endif %}">
+                                        {{ item.get_notification_type_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="{% url 'notification_inbox_detail' item.id %}" style="color:var(--navy);font-weight:700;text-decoration:none;">
+                                        {{ item.title }}
+                                    </a>
+                                    <div style="color:var(--muted);font-size:0.86rem;margin-top:0.2rem;">
+                                        {{ item.message|truncatechars:110 }}
+                                    </div>
+                                </td>
+                                <td>{{ item.created_at|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                                        <a href="{% url 'notification_inbox_detail' item.id %}" class="portal-secondary-btn">Open</a>
+                                        <form method="POST" action="{% url 'notification_inbox_toggle_read' item.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                            <button type="submit" class="portal-secondary-btn">
+                                                {% if item.is_read %}Mark Unread{% else %}Mark Read{% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="portal-pagination" aria-label="Notification pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ filtered_count }} total)</span>
+                    <div style="display:flex;gap:8px;">
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}">Previous</a>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}">Next</a>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+                {% else %}
+                <div class="portal-empty">
+                    <p>No notifications match your filters.</p>
+                </div>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

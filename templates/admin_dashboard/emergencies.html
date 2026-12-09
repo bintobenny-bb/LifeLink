@@ -1,0 +1,201 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Emergency Command Center</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="emergencies" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Emergency Broadcast Command Center</h1>
+                    <p>Coordinate emergency blood requests across nearby verified hospitals, consented donors, and escalation tiers.</p>
+                </div>
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">{{ request.user.username|first|upper }}</div>
+                    <div>
+                        <strong>{{ request.user.username }}</strong>
+                        <small>Administrator</small>
+                    </div>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="admin-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="admin-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="module-stats-grid four-cols" aria-label="Emergency broadcast counters">
+                <a href="{% url 'emergency_management' %}" class="stat-card stat-card-link">
+                    <div class="stat-icon red"><i class="fa-solid fa-siren-on"></i></div>
+                    <div>
+                        <p>Total Broadcasts</p>
+                        <h2>{{ total_broadcasts }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'emergency_management' %}?status=ACTIVE" class="stat-card stat-card-link">
+                    <div class="stat-icon orange"><i class="fa-solid fa-tower-broadcast"></i></div>
+                    <div>
+                        <p>Active Unclaimed</p>
+                        <h2>{{ active_broadcasts }}</h2>
+                    </div>
+                </a>
+
+                <a href="{% url 'emergency_management' %}?status=CLAIMED" class="stat-card stat-card-link">
+                    <div class="stat-icon green"><i class="fa-solid fa-hospital-user"></i></div>
+                    <div>
+                        <p>Hospital Committed</p>
+                        <h2>{{ claimed_broadcasts }}</h2>
+                    </div>
+                </a>
+
+                <div class="stat-card">
+                    <div class="stat-icon purple"><i class="fa-solid fa-arrow-up-right-dots"></i></div>
+                    <div>
+                        <p>Escalated Cases</p>
+                        <h2>{{ escalated_broadcasts }}</h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="table-card" style="margin-bottom: 24px;">
+                <div class="card-header">
+                    <div>
+                        <h3>Active &amp; Historical Emergency Broadcasts</h3>
+                        <p>Monitor nearby hospital target responses, donor alerts, and escalation tiers</p>
+                    </div>
+                </div>
+
+                <form method="GET" class="filter-form" style="margin-bottom: 16px;">
+                    <input type="search" name="q" value="{{ search_query }}" placeholder="Search request number, blood group, notes..." aria-label="Search broadcasts">
+                    <select name="status" aria-label="Filter by broadcast status">
+                        <option value="">All statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="primary-btn">Apply</button>
+                    <a href="{% url 'emergency_management' %}" class="secondary-btn">Clear</a>
+                </form>
+
+                {% if broadcasts %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Request</th>
+                                <th>Blood &amp; Component</th>
+                                <th>Tier &amp; Radius</th>
+                                <th>Status</th>
+                                <th>Hospital</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in broadcasts %}
+                            <tr>
+                                <td><strong>{{ b.blood_request.request_number }}</strong></td>
+                                <td>{{ b.blood_request.get_blood_group_display }} &middot; {{ b.blood_request.get_component_display }} ({{ b.blood_request.units_required }}u)</td>
+                                <td>{{ b.get_escalation_level_display }}</td>
+                                <td><span class="badge">{{ b.get_status_display }}</span></td>
+                                <td>
+                                    {% if b.blood_request.requesting_hospital %}
+                                    {{ b.blood_request.requesting_hospital.hospital_name }}
+                                    {% else %}
+                                    Open Network
+                                    {% endif %}
+                                </td>
+                                <td>{{ b.created_at|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <a href="{% url 'emergency_detail' b.id %}" class="details-btn">Manage &amp; Track</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">No emergency broadcasts match your filters.</p>
+                {% endif %}
+            </section>
+
+            <section class="table-card">
+                <div class="card-header">
+                    <div>
+                        <h3>Open Unbroadcasted Requests Ready for Escalation</h3>
+                        <p>Launch a multi-hospital emergency broadcast &amp; consented donor wave (upgrades priority to Emergency)</p>
+                    </div>
+                </div>
+
+                {% if open_unbroadcasted_requests %}
+                <div class="table-wrap">
+                    <table class="custom-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Priority</th>
+                                <th>Blood &amp; Component</th>
+                                <th>Patient</th>
+                                <th>Hospital</th>
+                                <th>Required By</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for req in open_unbroadcasted_requests %}
+                            <tr>
+                                <td><strong>{{ req.request_number }}</strong></td>
+                                <td>{{ req.get_priority_display }}</td>
+                                <td>{{ req.get_blood_group_display }} {{ req.get_component_display }} ({{ req.units_required }}u)</td>
+                                <td>{{ req.patient.user.get_full_name|default:req.patient.user.username }}</td>
+                                <td>
+                                    {% if req.requesting_hospital %}
+                                    {{ req.requesting_hospital.hospital_name }}
+                                    {% else %}
+                                    Any verified hospital
+                                    {% endif %}
+                                </td>
+                                <td>{{ req.required_by|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <form method="POST" action="{% url 'emergency_launch' req.id %}" style="margin:0;display:flex;gap:8px;align-items:center;">
+                                        {% csrf_token %}
+                                        <input type="text" name="notes" placeholder="Broadcast note..."
+                                            style="padding:6px 8px;border:1px solid #d0d7de;border-radius:6px;font-size:12px;">
+                                        <button type="submit" class="primary-btn">Launch Broadcast</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-msg">All eligible open requests are already broadcast or resolved.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

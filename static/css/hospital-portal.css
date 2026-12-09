@@ -1,0 +1,225 @@
+/* Hospital Portal extensions built on top of static/css/patient-portal.css */
+
+.hospital-verified-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.hospital-stat-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hospital-stat-link:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(23, 33, 47, 0.08);
+}
+
+.hospital-alert-list {
+    display: grid;
+    gap: 0.7rem;
+}
+
+.hospital-alert-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.78rem 0.9rem;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+}
+
+.hospital-alert-row.is-warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.hospital-alert-row.is-danger {
+    background: #fef2f2;
+    border-color: #fecaca;
+}
+
+.hospital-alert-row strong {
+    display: block;
+    color: var(--navy);
+    font-size: 0.92rem;
+}
+
+.hospital-alert-row small {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.hospital-action-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.hospital-action-box {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1rem;
+    background: #f8fafc;
+}
+
+.hospital-action-box h3 {
+    margin: 0 0 0.4rem;
+    font-size: 0.98rem;
+    font-family: "Outfit", sans-serif;
+    color: var(--navy);
+}
+
+.hospital-action-box p {
+    margin: 0 0 0.85rem;
+    color: var(--muted);
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.hospital-actions-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    align-items: center;
+}
+
+.hospital-inline-select {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    background: #ffffff;
+    color: var(--navy);
+}
+
+.hospital-warning-btn {
+    border: 1px solid #fcd34d;
+    background: #fef3c7;
+    color: #92400e;
+    border-radius: 10px;
+    padding: 0.58rem 0.95rem;
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.hospital-warning-btn:hover {
+    background: #fde68a;
+}
+
+.hospital-success-btn {
+    border: 1px solid #86efac;
+    background: #dcfce7;
+    color: #166534;
+    border-radius: 10px;
+    padding: 0.58rem 0.95rem;
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.hospital-success-btn:hover {
+    background: #bbf7d0;
+}
+
+.hospital-stock-callout {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    margin-bottom: 1rem;
+}
+
+.hospital-stock-callout.is-sufficient {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+.hospital-stock-callout.is-short {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.hospital-notes-box {
+    width: 100%;
+    min-height: 92px;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 0.92rem;
+    color: var(--navy);
+    resize: vertical;
+}
+
+.hospital-form-errors {
+    margin-bottom: 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    font-size: 0.9rem;
+}
+
+.hospital-form-errors ul {
+    margin: 0.35rem 0 0 1.2rem;
+    padding: 0;
+}
+
+.hospital-field-error {
+    color: #b91c1c;
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-top: 0.3rem;
+}
+
+.hospital-scope-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-bottom: 0.9rem;
+}
+
+.hospital-scope-tab {
+    padding: 0.42rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    color: var(--navy);
+    text-decoration: none;
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.hospital-scope-tab.active {
+    background: var(--navy);
+    color: #ffffff;
+    border-color: var(--navy);
+}

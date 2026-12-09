@@ -1,0 +1,215 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Blood Requests | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "patients/_portal_sidebar.html" with active_nav="requests" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>My Blood Requests</h1>
+                    <p>Review all submitted blood requests, track their status, and cancel pending requests.</p>
+                </div>
+                <a href="{% url 'patient_request_create' %}" class="portal-primary-btn">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Submit Blood Request
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card">
+                <form method="GET" class="portal-filter-form">
+                    <input type="search" name="q" value="{{ search_query }}"
+                        placeholder="Search request ID, hospital or reason..." aria-label="Search requests">
+
+                    <select name="blood_group" aria-label="Filter by blood group">
+                        <option value="">All blood groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_blood_group == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="priority" aria-label="Filter by priority">
+                        <option value="">All priorities</option>
+                        {% for value, label in priority_choices %}
+                        <option value="{{ value }}" {% if selected_priority == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="status" aria-label="Filter by status">
+                        <option value="">All statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <select name="sort" aria-label="Sort requests">
+                        <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Newest first</option>
+                        <option value="oldest" {% if selected_sort == "oldest" %}selected{% endif %}>Oldest first</option>
+                        <option value="required_asc" {% if selected_sort == "required_asc" %}selected{% endif %}>Required By: Soonest</option>
+                    </select>
+
+                    <button type="submit" class="portal-primary-btn">Apply</button>
+                    <a href="{% url 'patient_request_list' %}" class="portal-secondary-btn">Clear</a>
+                </form>
+
+                {% if blood_requests %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Blood Group</th>
+                                <th>Component</th>
+                                <th>Units</th>
+                                <th>Priority</th>
+                                <th>Preferred Hospital</th>
+                                <th>Required By</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for req in blood_requests %}
+                            <tr>
+                                <td><span class="mono-code">{{ req.request_number }}</span></td>
+                                <td><span class="pill-badge red">{{ req.get_blood_group_display }}</span></td>
+                                <td>{{ req.get_component_display }}</td>
+                                <td><strong>{{ req.units_required }}</strong></td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.priority == 'EMERGENCY' %}red
+                                        {% elif req.priority == 'URGENT' %}orange
+                                        {% else %}blue{% endif %}">
+                                        {{ req.get_priority_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if req.requesting_hospital %}
+                                    {{ req.requesting_hospital.hospital_name }}
+                                    {% else %}
+                                    Any verified hospital
+                                    {% endif %}
+                                </td>
+                                <td>{{ req.required_by|date:"d M Y, h:i A" }}</td>
+                                <td>
+                                    <span class="pill-badge
+                                        {% if req.status == 'FULFILLED' or req.status == 'APPROVED' %}green
+                                        {% elif req.status == 'REJECTED' or req.status == 'CANCELLED' %}red
+                                        {% elif req.status == 'UNDER_REVIEW' %}purple
+                                        {% else %}orange{% endif %}">
+                                        {{ req.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div style="display:flex;gap:8px;align-items:center;">
+                                        <a href="{% url 'patient_request_detail' req.id %}" class="portal-secondary-btn">
+                                            Details
+                                        </a>
+                                        {% if req.status == 'PENDING' %}
+                                        <form method="POST" action="{% url 'patient_request_cancel' req.id %}"
+                                            class="portal-confirm-form"
+                                            data-confirm-title="Cancel blood request?"
+                                            data-confirm-message="Are you sure you want to cancel pending request {{ req.request_number }}?"
+                                            style="margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="portal-danger-btn">Cancel</button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="portal-pagination" aria-label="Request pages">
+                    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ filtered_count }} total)</span>
+                    <div style="display:flex;gap:8px;">
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&amp;{{ pagination_query }}">Previous</a>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&amp;{{ pagination_query }}">Next</a>
+                        {% endif %}
+                    </div>
+                </nav>
+                {% endif %}
+                {% else %}
+                <div class="portal-empty">
+                    <p>No blood requests found matching your criteria.</p>
+                </div>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+
+    <dialog class="portal-dialog" id="portalConfirmDialog">
+        <h2 id="portalDialogTitle">Confirm action</h2>
+        <p id="portalDialogMessage">Please confirm this action.</p>
+        <div class="portal-dialog-actions">
+            <button type="button" class="portal-secondary-btn" id="portalCancelBtn">Keep Request</button>
+            <button type="button" class="portal-primary-btn" id="portalConfirmBtn">Yes, Cancel Request</button>
+        </div>
+    </dialog>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const dialog = document.getElementById("portalConfirmDialog");
+            if (!dialog) return;
+            const title = document.getElementById("portalDialogTitle");
+            const msg = document.getElementById("portalDialogMessage");
+            const cancelBtn = document.getElementById("portalCancelBtn");
+            const confirmBtn = document.getElementById("portalConfirmBtn");
+            let pendingForm = null;
+
+            document.querySelectorAll(".portal-confirm-form").forEach(function (form) {
+                form.addEventListener("submit", function (event) {
+                    event.preventDefault();
+                    pendingForm = form;
+                    title.textContent = form.dataset.confirmTitle || "Confirm action";
+                    msg.textContent = form.dataset.confirmMessage || "Please confirm.";
+                    dialog.showModal();
+                });
+            });
+
+            cancelBtn.addEventListener("click", function () {
+                pendingForm = null;
+                dialog.close();
+            });
+
+            confirmBtn.addEventListener("click", function () {
+                if (!pendingForm) return;
+                const formToSubmit = pendingForm;
+                pendingForm = null;
+                dialog.close();
+                HTMLFormElement.prototype.submit.call(formToSubmit);
+            });
+        });
+    </script>
+</body>
+
+</html>

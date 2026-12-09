@@ -1,0 +1,170 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donor Recognition &amp; Badges | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="recognition" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Voluntary Donor Recognition &amp; Milestones</h1>
+                    <p>Only hospital-verified blood donations contribute to LifeLink milestone badges and leaderboard honors.</p>
+                </div>
+
+                <form method="POST" action="{% url 'donor_recognition_privacy_toggle' %}" style="margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="portal-primary-btn">
+                        {% if recognition.public_recognition_opt_in %}
+                        Public Leaderboard: Opted In (Click to Hide)
+                        {% else %}
+                        Public Leaderboard: Hidden (Opt In)
+                        {% endif %}
+                    </button>
+                </form>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages" aria-live="polite">
+                {% for message in messages %}
+                <p class="portal-message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="donor-disclaimer-box" role="note" style="margin-bottom: 1rem;">
+                <i class="fa-solid fa-heart"></i> {{ recognition.guideline_notice }}
+            </div>
+
+            <section class="portal-stats-grid" aria-label="Verified donor milestone metrics">
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon green"><i class="fa-solid fa-award"></i></div>
+                    <div>
+                        <p>Verified Donations</p>
+                        <h2>{{ recognition.verified_count }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon blue"><i class="fa-solid fa-droplet"></i></div>
+                    <div>
+                        <p>Verified Units Donated</p>
+                        <h2>{{ recognition.verified_units }}</h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon purple"><i class="fa-solid fa-medal"></i></div>
+                    <div>
+                        <p>Highest Achievement</p>
+                        <h2 style="font-size:1.05rem;">
+                            {% if recognition.highest_badge %}
+                            {{ recognition.highest_badge.title }}
+                            {% else %}
+                            None yet
+                            {% endif %}
+                        </h2>
+                    </div>
+                </div>
+                <div class="portal-stat-card">
+                    <div class="portal-stat-icon orange"><i class="fa-solid fa-flag-checkered"></i></div>
+                    <div>
+                        <p>Next Milestone</p>
+                        <h2 style="font-size:1.05rem;">
+                            {% if recognition.next_milestone %}
+                            {{ recognition.next_milestone.remaining }} more to {{ recognition.next_milestone.title }}
+                            {% else %}
+                            All Milestones Earned
+                            {% endif %}
+                        </h2>
+                    </div>
+                </div>
+            </section>
+
+            <section class="portal-grid-2">
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Achievement Badges</h2>
+                            <p>Earned strictly from verified donation records</p>
+                        </div>
+                        <a href="{% url 'donor_donation_history' %}" class="portal-text-link">Donation History →</a>
+                    </div>
+
+                    <div class="hospital-alert-list">
+                        {% for m in recognition.all_milestones %}
+                        <div class="donor-eligibility-callout {% if recognition.verified_count >= m.required_verified %}is-eligible{% endif %}" style="margin-bottom:0.65rem;">
+                            <div>
+                                <h3>{{ m.title }} ({{ m.required_verified }}+ Verified)</h3>
+                                <p>{{ m.description }}</p>
+                            </div>
+                            <span class="pill-badge {% if recognition.verified_count >= m.required_verified %}green{% else %}gray{% endif %}">
+                                {% if recognition.verified_count >= m.required_verified %}Earned{% else %}Locked{% endif %}
+                            </span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </article>
+
+                <article class="portal-card" style="margin-bottom: 0;">
+                    <div class="portal-card-header">
+                        <div>
+                            <h2>Voluntary Donor Recognition Leaderboard</h2>
+                            <p>Only donors who explicitly opt in appear publicly</p>
+                        </div>
+                    </div>
+
+                    {% if leaderboard %}
+                    <div class="portal-table-wrap">
+                        <table class="portal-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Donor</th>
+                                    <th>City</th>
+                                    <th>Verified</th>
+                                    <th>Badge</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in leaderboard %}
+                                <tr>
+                                    <td><strong>#{{ row.rank }}</strong></td>
+                                    <td>{{ row.display_name }}</td>
+                                    <td>{{ row.city }}, {{ row.state }}</td>
+                                    <td><strong>{{ row.verified_donations }}</strong></td>
+                                    <td>
+                                        {% if row.highest_badge %}
+                                        <span class="pill-badge green">{{ row.highest_badge.tier }}</span>
+                                        {% else %}
+                                        -
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="portal-empty">No opted-in donors have reached verified leaderboard milestones yet.</p>
+                    {% endif %}
+                </article>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

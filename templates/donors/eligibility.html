@@ -1,0 +1,163 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donation Eligibility | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="eligibility" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Donation Eligibility &amp; Deferral Guidelines</h1>
+                    <p>Check your estimated eligibility by donation type based on your verified history and configured medical rules.</p>
+                </div>
+                <a href="{% url 'donor_donation_history' %}" class="portal-secondary-btn">
+                    <i class="fa-solid fa-award"></i> Donation History
+                </a>
+            </header>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Eligibility Check by Donation Type</h2>
+                        <p>Select a donation component to review your specific recovery interval</p>
+                    </div>
+                </div>
+
+                <form method="GET" class="portal-filter-form">
+                    <select name="type" aria-label="Target donation type">
+                        {% for value, label in donation_type_choices %}
+                        <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="portal-primary-btn">Check Eligibility</button>
+                </form>
+
+                <div class="donor-eligibility-callout {% if eligibility.is_eligible %}is-eligible{% else %}is-deferred{% endif %}">
+                    <div>
+                        <h3>{{ eligibility.target_donation_type_label }}: {{ eligibility.status_label }}</h3>
+                        <p>
+                            {% if eligibility.is_eligible %}
+                            Estimated eligible as of {{ eligibility.as_of_date|date:"d M Y" }} (configured interval: {{ eligibility.required_interval_days }} days).
+                            {% elif eligibility.next_eligible_date %}
+                            Next estimated eligible date: <strong>{{ eligibility.next_eligible_date|date:"d M Y" }}</strong> ({{ eligibility.days_remaining }} day{{ eligibility.days_remaining|pluralize }} remaining).
+                            {% else %}
+                            Age outside configured {{ eligibility.rules.MIN_AGE_YEARS }}-{{ eligibility.rules.MAX_AGE_YEARS }} year donation range.
+                            {% endif %}
+                        </p>
+                    </div>
+                    <span class="pill-badge {% if eligibility.is_eligible %}green{% else %}orange{% endif %}">
+                        {% if eligibility.is_eligible %}Eligible{% else %}{{ eligibility.status_label }}{% endif %}
+                    </span>
+                </div>
+
+                {% if eligibility.reasons %}
+                <div class="hospital-alert-list" style="margin-bottom: 1rem;">
+                    {% for reason in eligibility.reasons %}
+                    <div class="donor-disclaimer-box" style="margin-top:0;">
+                        <i class="fa-solid fa-clock" aria-hidden="true"></i> {{ reason }}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="portal-profile-grid">
+                    <div class="portal-kv">
+                        <span>Donor Age</span>
+                        <strong>{{ eligibility.age_years }} years (Guideline: {{ eligibility.rules.MIN_AGE_YEARS }}-{{ eligibility.rules.MAX_AGE_YEARS }})</strong>
+                    </div>
+                    <div class="portal-kv">
+                        <span>Last Verified Donation</span>
+                        <strong>
+                            {% if eligibility.last_donation_date %}
+                            {{ eligibility.last_donation_date|date:"d M Y" }} ({{ eligibility.last_donation_type_label }})
+                            {% else %}
+                            No verified donation on file
+                            {% endif %}
+                        </strong>
+                    </div>
+                    <div class="portal-kv">
+                        <span>Active Deferral Until</span>
+                        <strong>
+                            {% if eligibility.active_deferral_until %}
+                            {{ eligibility.active_deferral_until|date:"d M Y" }}
+                            {% if eligibility.active_deferral_reason %}({{ eligibility.active_deferral_reason }}){% endif %}
+                            {% else %}
+                            None
+                            {% endif %}
+                        </strong>
+                    </div>
+                    <div class="portal-kv">
+                        <span>Donor Availability</span>
+                        <strong>{% if donor.is_available %}Marked Available{% else %}Marked Unavailable{% endif %}</strong>
+                    </div>
+                </div>
+
+                <div class="donor-disclaimer-box" role="note">
+                    <strong>Medical Guidance Notice:</strong> {{ eligibility.disclaimer }}
+                </div>
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Eligibility Breakdown Across Donation Types</h2>
+                        <p>Intervals reflect configured rules for {{ donor.get_gender_display }} donors and recent donation history</p>
+                    </div>
+                </div>
+
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donation Type</th>
+                                <th>Configured Interval</th>
+                                <th>Next Eligible Date</th>
+                                <th>Days Remaining</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in eligibility.type_eligibility %}
+                            <tr>
+                                <td><strong>{{ item.label }}</strong></td>
+                                <td>{{ item.interval_days }} days</td>
+                                <td>
+                                    {% if item.next_eligible_date %}
+                                    {{ item.next_eligible_date|date:"d M Y" }}
+                                    {% else %}
+                                    N/A
+                                    {% endif %}
+                                </td>
+                                <td>{{ item.days_remaining }}</td>
+                                <td>
+                                    <span class="pill-badge {% if item.is_eligible %}green{% else %}orange{% endif %}">
+                                        {{ item.status_label }}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

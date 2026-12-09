@@ -54,6 +54,7 @@ class BloodRequestForm(forms.ModelForm):
             "priority",
             "required_by",
             "reason",
+            "additional_info",
             "status",
             "admin_notes",
         ]
@@ -69,6 +70,12 @@ class BloodRequestForm(forms.ModelForm):
                 attrs={
                     "rows": 3,
                     "placeholder": "Optional administrative notes",
+                }
+            ),
+            "additional_info": forms.Textarea(
+                attrs={
+                    "rows": 2,
+                    "placeholder": "Optional additional request details",
                 }
             ),
         }
