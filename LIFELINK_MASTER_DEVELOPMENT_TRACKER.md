@@ -152,6 +152,7 @@ Primary runtime DB: **MySQL / MariaDB 10.11.11 (XAMPP)** on port `3307`; seconda
 - **Post-Phase-17 Verification (SQLite):** `manage.py check` (0 issues), `makemigrations --check --dry-run` (No changes), `manage.py test -v 2` = **125/125 tests passed (`19.124s`)**.
 - **Post-Phase-17 Verification (MySQL 10.11.11-MariaDB):** `manage.py test --noinput -v 2` = **125/125 tests passed (`24.614s`)**.
 - **Post-Phase-18 Staging Validation:** `manage.py check --deploy` (`DEBUG=false`) = **0 issues**, `makemigrations --check --dry-run` = **No changes**, Waitress WSGI HTTP smoke test = **PASS**, Gemini `check_gemini_availability()` = **Reachable (`models/gemini-2.5-flash`)**, SQLite = **125/125 (`9.694s`)**, MySQL = **125/125 (`20.553s`)**.
+- **Post-Phase-23 UI/UX Revamp (`ui/premium-redesign`):** `collectstatic` + `check --deploy` = **0 issues**, `makemigrations --check --dry-run` = **No changes**, SQLite = **125/125 (`10.863s`)**, MySQL = **125/125 (`20.448s`)**.
 
 ## 11. Known Bugs
 1. **Test fixture naive datetime warning:** `PatientPortalPhaseOneTests` / `FinalIntegrationAuditTests` passes naive date string to `BloodRequest.required_by` (`DateTimeField`), emitting Django `RuntimeWarning`. *(Non-blocking)*

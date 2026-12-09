@@ -1,3 +1,4 @@
+{% load static %}
 <aside class="portal-sidebar">
     <a href="{% url 'home' %}" class="portal-brand">
         <span class="portal-brand-icon">+</span>
@@ -68,6 +69,10 @@
     </nav>
 
     <div class="portal-sidebar-bottom">
+        <button type="button" class="theme-toggle-btn" data-theme-toggle aria-pressed="false" aria-label="Toggle color theme">
+            <i class="fa-solid fa-moon" aria-hidden="true"></i>
+            <span data-theme-label>Premium Dark</span>
+        </button>
         <a href="{% url 'home' %}" class="portal-link">
             <i class="fa-solid fa-globe"></i>
             <span>Public Home</span>
@@ -81,3 +86,4 @@
         </form>
     </div>
 </aside>
+<script src="{% static 'js/lifelink-theme.js' %}"></script>

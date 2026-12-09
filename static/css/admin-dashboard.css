@@ -1,17 +1,4 @@
-/* =========================================
-   LIFELINK ADMIN DASHBOARD
-========================================= */
-
-:root {
-    --primary: #d62839;
-    --primary-dark: #ad1728;
-    --navy: #17212f;
-    --text: #344054;
-    --muted: #84909f;
-    --background: #f6f8fb;
-    --white: #ffffff;
-    --border: #e9edf2;
-}
+@import url('lifelink-tokens.css');
 
 * {
     margin: 0;

@@ -1,17 +1,8 @@
+@import url('lifelink-tokens.css');
+
 /* =========================================
    LIFELINK PATIENT PORTAL
    ========================================= */
-
-:root {
-    --primary: #d62839;
-    --primary-dark: #ad1728;
-    --navy: #17212f;
-    --text: #344054;
-    --muted: #6b7687;
-    --background: #f6f8fb;
-    --white: #ffffff;
-    --border: #e7ecf2;
-}
 
 * {
     margin: 0;

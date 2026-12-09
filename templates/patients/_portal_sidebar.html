@@ -1,3 +1,4 @@
+{% load static %}
 <aside class="portal-sidebar">
     <a href="{% url 'home' %}" class="portal-brand">
         <span class="portal-brand-icon">+</span>
@@ -49,6 +50,10 @@
     </nav>
 
     <div class="portal-sidebar-bottom">
+        <button type="button" class="theme-toggle-btn" data-theme-toggle aria-pressed="false" aria-label="Toggle color theme">
+            <i class="fa-solid fa-moon" aria-hidden="true"></i>
+            <span data-theme-label>Premium Dark</span>
+        </button>
         <form method="POST" action="{% url 'set_language' %}" style="margin-bottom:0.5rem; display:flex; gap:0.35rem; align-items:center;">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -71,3 +76,4 @@
         </form>
     </div>
 </aside>
+<script src="{% static 'js/lifelink-theme.js' %}"></script>

@@ -37,7 +37,10 @@
                 <label for="{{ form.password.id_for_label }}">
                     Password
                 </label>
-                {{ form.password }}
+                <div style="display:flex; gap:0.5rem; align-items:center;">
+                    {{ form.password }}
+                    <button type="button" class="btn-secondary btn-sm" data-password-toggle="{{ form.password.id_for_label }}" aria-label="Toggle password visibility" style="white-space:nowrap;">Show</button>
+                </div>
                 {% for error in form.password.errors %}
                 <p class="errorlist">{{ error }}</p>
                 {% endfor %}

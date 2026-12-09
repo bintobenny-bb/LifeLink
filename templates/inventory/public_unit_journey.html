@@ -11,7 +11,7 @@
             <p>Privacy-preserving lifecycle timeline (donor and patient identities are strictly withheld).</p>
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:24px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:24px;padding:16px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:12px;">
             <div><small style="color:#64748b;">Blood Group</small><div><strong>{{ unit.get_blood_group_display }}</strong></div></div>
             <div><small style="color:#64748b;">Component</small><div><strong>{{ unit.get_component_display }}</strong></div></div>
             <div><small style="color:#64748b;">Current Status</small><div><strong>{{ unit.get_unit_status_display }}</strong></div></div>
