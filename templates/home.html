@@ -6,33 +6,35 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description"
-        content="LifeLink connects blood donors, patients and hospitals to make blood donation easier and faster.">
-    <meta name="theme-color" content="#d62839">
+        content="LifeLink connects blood donors, patients, and verified hospitals through clinical-grade inventory traceability and real-time emergency coordination.">
+    <meta name="theme-color" content="#0d9488">
     <link rel="manifest" href="{% url 'pwa_manifest' %}">
     <link rel="icon" type="image/svg+xml" href="{% static 'icons/lifelink-icon.svg' %}">
-    <title>LifeLink | Connecting Donors, Saving Lives</title>
+    <title>LifeLink | Intelligent Blood Bank &amp; Clinical Coordination</title>
 
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="{% static 'js/lifelink-theme.js' %}"></script>
 </head>
 
-<body>
+<body class="ll-public-body">
     <!-- Navigation -->
-    <header class="navbar">
-        <a href="{% url 'home' %}" class="logo">
-            <span class="logo-icon">+</span>
-            LifeLink
+    <header class="navbar ll-navbar">
+        <a href="{% url 'home' %}" class="logo ll-logo">
+            <span class="logo-icon ll-logo-mark">
+                <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>
+            </span>
+            <span>LifeLink</span>
         </a>
 
-        <nav class="nav-links">
+        <nav class="nav-links ll-nav-links">
             <a href="#home">{{ ll_text.nav_home|default:"Home" }}</a>
-            <a href="#about">{{ ll_text.nav_about|default:"About" }}</a>
-            <a href="#how-it-works">{{ ll_text.nav_how_it_works|default:"How It Works" }}</a>
-            <a href="#contact">{{ ll_text.nav_contact|default:"Contact" }}</a>
+            <a href="#capabilities">{{ ll_text.nav_about|default:"Platform" }}</a>
+            <a href="#how-it-works">{{ ll_text.nav_how_it_works|default:"Workflow" }}</a>
+            <a href="#trust">{{ ll_text.nav_contact|default:"Clinical Safety" }}</a>
         </nav>
 
-
-        <div class="nav-actions">
+        <div class="nav-actions ll-nav-actions">
             <button type="button" class="theme-toggle-btn" data-theme-toggle aria-pressed="false" aria-label="Toggle color theme">
                 <i class="fa-solid fa-moon" aria-hidden="true"></i>
                 <span data-theme-label>Premium Dark</span>
@@ -40,171 +42,257 @@
             {% include "accounts/_language_switcher.html" %}
             {% if request.user.is_authenticated %}
             {% if request.user.role == "ADMIN" and request.user.is_staff %}
-            <a href="{% url 'admin_dashboard' %}" class="login-btn">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
+            <a href="{% url 'admin_dashboard' %}" class="login-btn ll-btn-ghost">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
             {% elif request.user.role == "HOSPITAL" %}
-            <a href="{% url 'hospital_dashboard' %}" class="login-btn">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
+            <a href="{% url 'hospital_dashboard' %}" class="login-btn ll-btn-ghost">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
             {% else %}
-            <a href="{% url 'dashboard' %}" class="login-btn">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
+            <a href="{% url 'dashboard' %}" class="login-btn ll-btn-ghost">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
             {% endif %}
-
             <form method="POST" action="{% url 'logout' %}">
                 {% csrf_token %}
-                <button type="submit" class="logout-btn">{{ ll_text.nav_logout|default:"Logout" }}</button>
+                <button type="submit" class="logout-btn ll-btn-outline">{{ ll_text.nav_logout|default:"Logout" }}</button>
             </form>
             {% else %}
-            <a href="{% url 'login' %}" class="register-btn">{{ ll_text.nav_login|default:"Login" }}</a>
+            <a href="{% url 'login' %}" class="login-btn ll-btn-ghost">{{ ll_text.nav_login|default:"Sign In" }}</a>
+            <a href="{% url 'register' %}" class="register-btn ll-btn-primary">{{ ll_text.nav_register|default:"Get Started" }}</a>
             {% endif %}
         </div>
-
     </header>
 
-    <!-- Hero Section -->
     <main>
-        <section class="hero" id="home">
+        <!-- Luxury Healthcare SaaS Hero -->
+        <section class="ll-hero" id="home">
+            <div class="ll-hero-grid">
+                <div class="ll-hero-copy">
+                    <div class="ll-status-pill">
+                        <span class="ll-pulse-dot" aria-hidden="true"></span>
+                        <span>CLINICAL BLOOD BANK &amp; EMERGENCY NETWORK</span>
+                    </div>
 
-            <div class="hero-content">
-                <span class="hero-label">
-                    EVERY DROP COUNTS
-                </span>
+                    <h1 class="ll-hero-title">
+                        Precision Blood Coordination
+                        <span class="ll-gradient-text">When Every Second Matters.</span>
+                    </h1>
 
-                <h1>
-                    Your Blood Can
-                    <span>Save a Life.</span>
-                </h1>
+                    <p class="ll-hero-subtitle">
+                        LifeLink unifies voluntary donors, patients, and verified hospital blood banks on one
+                        auditable platform—from TTI-screened unit traceability and atomic stock reservations to
+                        rapid emergency broadcasting.
+                    </p>
 
-                <p>
-                    One donation can make a difference.
-                    Join LifeLink and help connect blood donors,
-                    patients and hospitals when every second matters.
-                </p>
+                    <div class="ll-hero-actions">
+                        <a href="{% url 'register_donor' %}" class="ll-btn-primary ll-btn-lg">
+                            <i class="fa-solid fa-hand-holding-medical" aria-hidden="true"></i>
+                            <span>Become a Voluntary Donor</span>
+                        </a>
+                        <a href="{% url 'register_patient' %}" class="ll-btn-secondary ll-btn-lg">
+                            <i class="fa-solid fa-hospital-user" aria-hidden="true"></i>
+                            <span>Request Blood Units</span>
+                        </a>
+                        <a href="{% url 'hospital_register' %}" class="ll-btn-ghost ll-btn-lg">
+                            <span>Hospital Onboarding &rarr;</span>
+                        </a>
+                    </div>
 
-                <div class="hero-buttons">
-                    <a href="{% url 'register_donor' %}" class="primary-btn">Become a Donor</a>
-
-                    <a href="{% url 'register_patient' %}" class="secondary-btn">
-                        Request Blood
-                    </a>
+                    <div class="ll-trust-strip">
+                        <div class="ll-trust-item">
+                            <i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+                            <span>ISO QR Unit Traceability</span>
+                        </div>
+                        <div class="ll-trust-item">
+                            <i class="fa-solid fa-microscope" aria-hidden="true"></i>
+                            <span>5-Marker TTI Governance</span>
+                        </div>
+                        <div class="ll-trust-item">
+                            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                            <span>NBTC &amp; VNRBD Aligned</span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="hero-note">
-                    Together, we can make every drop count.
+                <!-- Live Telemetry Showcase Card -->
+                <div class="ll-hero-visual" aria-label="LifeLink Platform Telemetry Preview">
+                    <div class="ll-telemetry-card">
+                        <div class="ll-telemetry-header">
+                            <div>
+                                <span class="ll-eyebrow">NETWORK COMMAND</span>
+                                <h3>Real-Time Clinical Readiness</h3>
+                            </div>
+                            <span class="ll-live-badge">
+                                <span class="ll-pulse-dot" aria-hidden="true"></span> ACTIVE
+                            </span>
+                        </div>
+
+                        <div class="ll-telemetry-metrics">
+                            <div class="ll-mini-stat">
+                                <span>Blood Lifecycle</span>
+                                <strong>100% Traceable</strong>
+                                <small>Collection &rarr; Transfusion</small>
+                            </div>
+                            <div class="ll-mini-stat">
+                                <span>Stock Integrity</span>
+                                <strong>Atomic Locking</strong>
+                                <small>Zero double allocation</small>
+                            </div>
+                        </div>
+
+                        <div class="ll-blood-bars">
+                            <div class="ll-bar-row">
+                                <span>O+ / O- Emergency Pool</span>
+                                <div class="ll-bar-track"><div class="ll-bar-fill is-teal" style="width: 86%;"></div></div>
+                                <em>Cleared</em>
+                            </div>
+                            <div class="ll-bar-row">
+                                <span>Red Cells &amp; Platelets</span>
+                                <div class="ll-bar-track"><div class="ll-bar-fill is-emerald" style="width: 74%;"></div></div>
+                                <em>Verified</em>
+                            </div>
+                            <div class="ll-bar-row">
+                                <span>TTI 5-Marker Screening</span>
+                                <div class="ll-bar-track"><div class="ll-bar-fill is-crimson" style="width: 95%;"></div></div>
+                                <em>Audited</em>
+                            </div>
+                        </div>
+
+                        <div class="ll-telemetry-footer">
+                            <span><i class="fa-solid fa-robot" aria-hidden="true"></i> Gemini AI Stock Assistant (EN / ML)</span>
+                            <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Route-Aware Discovery</span>
+                        </div>
+                    </div>
                 </div>
             </div>
-
-            <div class="hero-image">
-                <div class="image-card">
-                    <div class="blood-icon">♥</div>
-                    <h2>Give Blood.</h2>
-                    <h2>Give Hope.</h2>
-                    <p>Be someone's reason to smile today.</p>
-                </div>
-            </div>
-
         </section>
 
-        <!-- About Section -->
-        <section class="about" id="about">
-            <div class="section-heading">
-                <span>ABOUT LIFELINK</span>
-                <h2>Connecting People. Saving Lives.</h2>
-                <p>
-                    LifeLink is a blood bank management platform
-                    designed to connect donors, patients and hospitals
-                    through a reliable and organized system.
-                </p>
+        <!-- Platform Capabilities Bento Grid -->
+        <section class="ll-section" id="capabilities">
+            <div class="ll-section-header">
+                <span class="ll-eyebrow">ENTERPRISE HEALTHCARE ARCHITECTURE</span>
+                <h2>Built for Hospitals, Donors, and Patients</h2>
+                <p>Four role-isolated portals connected by transactional blood inventory and clinical safety checks.</p>
+            </div>
+
+            <div class="ll-bento-grid">
+                <article class="ll-feature-card">
+                    <div class="ll-icon-box is-teal"><i class="fa-solid fa-hospital" aria-hidden="true"></i></div>
+                    <h3>Hospital Operations &amp; LIMS</h3>
+                    <p>5-role hospital RBAC, 5-marker TTI panels, component separation, dual-witness wastage, and versioned <code>/api/v1/</code> integrations.</p>
+                    <a href="{% url 'hospital_register' %}" class="ll-card-link">Register Hospital &rarr;</a>
+                </article>
+
+                <article class="ll-feature-card">
+                    <div class="ll-icon-box is-crimson"><i class="fa-solid fa-heart-circle-check" aria-hidden="true"></i></div>
+                    <h3>Voluntary Donor Portal</h3>
+                    <p>Guideline-aware eligibility tracking, camp &amp; appointment booking, ISO QR certificates, and VNRBD non-monetary recognition wallet.</p>
+                    <a href="{% url 'register_donor' %}" class="ll-card-link">Join as Donor &rarr;</a>
+                </article>
+
+                <article class="ll-feature-card">
+                    <div class="ll-icon-box is-emerald"><i class="fa-solid fa-truck-medical" aria-hidden="true"></i></div>
+                    <h3>Patient &amp; Emergency Routing</h3>
+                    <p>Submit verified requests, discover unreserved hospital stock with route ETA on MapLibre, and track unit journey timelines.</p>
+                    <a href="{% url 'register_patient' %}" class="ll-card-link">Submit Request &rarr;</a>
+                </article>
+
+                <article class="ll-feature-card">
+                    <div class="ll-icon-box is-navy"><i class="fa-solid fa-brain" aria-hidden="true"></i></div>
+                    <h3>AI Demand &amp; Shortage Insights</h3>
+                    <p>Historical demand forecasting, critical-stock threshold alerts, and bilingual English/Malayalam AI stock guidance.</p>
+                    <a href="{% url 'login' %}" class="ll-card-link">Open Portal &rarr;</a>
+                </article>
             </div>
         </section>
 
-        <!-- How It Works -->
-        <section class="how-it-works" id="how-it-works">
-            <div class="section-heading">
-                <span>HOW IT WORKS</span>
-                <h2>Making Blood Donation Easier</h2>
+        <!-- Connected Clinical Workflow -->
+        <section class="ll-section ll-section-tinted" id="how-it-works">
+            <div class="ll-section-header">
+                <span class="ll-eyebrow">END-TO-END TRACEABILITY</span>
+                <h2>From Voluntary Gift to Safe Transfusion</h2>
             </div>
 
-            <div class="steps">
-
-                <div class="step-card">
-                    <div class="step-number">01</div>
-                    <h3>Register</h3>
-                    <p>Create your account as a donor, patient or hospital.</p>
+            <div class="ll-timeline-grid">
+                <div class="ll-timeline-step">
+                    <span class="ll-step-badge">01</span>
+                    <h3>Intake &amp; TTI Screening</h3>
+                    <p>Authorized staff record donations, run 5-marker TTI screening, and auto-quarantine any reactive unit.</p>
                 </div>
-
-                <div class="step-card">
-                    <div class="step-number">02</div>
-                    <h3>Connect</h3>
-                    <p>Connect with the LifeLink blood donation network.</p>
+                <div class="ll-timeline-step">
+                    <span class="ll-step-badge">02</span>
+                    <h3>Component Separation &amp; QR</h3>
+                    <p>Whole blood separates into traced child units with immutable <code>UnitEvent</code> history and public QR codes.</p>
                 </div>
-
-                <div class="step-card">
-                    <div class="step-number">03</div>
-                    <h3>Save Lives</h3>
-                    <p>Help coordinate blood requests and donations.</p>
+                <div class="ll-timeline-step">
+                    <span class="ll-step-badge">03</span>
+                    <h3>Atomic Issue &amp; Notification</h3>
+                    <p>Hospitals reserve unreserved stock, verify crossmatch, confirm transfusion, and notify donors anonymously.</p>
                 </div>
-
             </div>
         </section>
 
-        <!-- Call to Action -->
-        <section class="cta" id="contact">
-            <h2>Be a Hero. Donate Blood.</h2>
-            <p>Your one donation could help save someone's life.</p>
-            <a href="{% url 'register' %}" class="cta-btn">Join LifeLink Today →</a>
+        <!-- Trust & CTA Banner -->
+        <section class="ll-section" id="trust">
+            <div class="ll-cta-banner">
+                <div>
+                    <span class="ll-eyebrow is-light">READY FOR CLINICAL COORDINATION</span>
+                    <h2>Coordinate Blood Inventory With Confidence</h2>
+                    <p>Every allocation, transfer, and clinical verification is logged, role-restricted, and backed by automated checks.</p>
+                </div>
+                <div class="ll-cta-actions">
+                    <a href="{% url 'register' %}" class="ll-btn-primary ll-btn-lg">Create Free Account</a>
+                    <a href="{% url 'login' %}" class="ll-btn-white-outline ll-btn-lg">Sign In to Portal</a>
+                </div>
+            </div>
         </section>
-
     </main>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <a href="{% url 'home' %}" class="logo">
-            <span class="logo-icon">+</span>
-            LifeLink
-        </a>
-
-        <p>Connecting Donors, Saving Lives.</p>
-        <p>© 2026 LifeLink. All rights reserved.</p>
+    <!-- Enterprise Footer -->
+    <footer class="footer ll-footer">
+        <div class="ll-footer-inner">
+            <div>
+                <a href="{% url 'home' %}" class="logo ll-logo">
+                    <span class="logo-icon ll-logo-mark"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i></span>
+                    <span>LifeLink</span>
+                </a>
+                <p class="ll-footer-desc">{{ ll_text.hero_tagline|default:"Connecting Donors, Saving Lives." }}</p>
+            </div>
+            <div class="ll-footer-meta">
+                <span>&copy; {% now "Y" %} LifeLink Blood Bank &amp; Coordination Platform.</span>
+                <span>All clinical authorizations remain with qualified medical personnel.</span>
+            </div>
+        </div>
     </footer>
 
-    <!-- LifeLink AI Chatbot -->
+    <!-- LifeLink AI Chatbot (Preserved IDs for chatbot.js) -->
     <div class="chatbot-container">
-
-        <button class="chatbot-toggle" id="chatbot-toggle">
-            ❤️
+        <button class="chatbot-toggle ll-chatbot-fab" id="chatbot-toggle" aria-label="Open LifeLink AI Assistant">
+            <i class="fa-solid fa-comment-medical" aria-hidden="true"></i>
         </button>
 
         <div class="chatbot-window" id="chatbot-window">
-
             <div class="chatbot-header">
                 <div>
                     <h3>LifeLink AI</h3>
-                    <p>Your Blood Donation Assistant</p>
+                    <p>Clinical Info &amp; Live Stock Assistant</p>
                 </div>
-
-                <button id="chatbot-close">&times;</button>
+                <button id="chatbot-close" aria-label="Close assistant">&times;</button>
             </div>
 
             <div class="chatbot-messages" id="chatbot-messages">
                 <div class="bot-message">
-                    Hello! 👋 I'm LifeLink AI.
-                    How can I help you today?
+                    Hello! I'm LifeLink AI. Ask me about live unreserved blood availability or donation eligibility (English / Malayalam).
                 </div>
                 <div class="typing-indicator" id="typing-indicator" style="display: none;">
-                    <span></span>
-                    <span></span>
-                    <span></span>
+                    <span></span><span></span><span></span>
                 </div>
             </div>
 
             <form class="chatbot-input" id="chatbot-form" data-api-url="{% url 'chat_api' %}">
                 {% csrf_token %}
-                <input type="text" id="chatbot-input" placeholder="Ask me anything..." autocomplete="off" required>
-
-                <button type="submit">➤</button>
+                <input type="text" id="chatbot-input" placeholder="Ask about blood stock or eligibility..." autocomplete="off" required>
+                <button type="submit" aria-label="Send message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
             </form>
-
         </div>
-
     </div>
+
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="{% static 'js/chatbot.js' %}"></script>
@@ -215,7 +303,6 @@
             });
         }
     </script>
-
 </body>
 
 </html>

@@ -1,68 +1,66 @@
 {% extends "base.html" %}
 
-{% block title %}Login | LifeLink{% endblock %}
+{% block title %}Sign In | LifeLink{% endblock %}
 
 {% block content %}
+<section class="ll-auth-shell">
+    <div class="ll-auth-split">
+        <aside class="ll-auth-showcase">
+            <span class="ll-eyebrow is-light">SECURE PORTAL ACCESS</span>
+            <h2>Clinical-Grade Blood Coordination</h2>
+            <p>Sign in to manage hospital blood inventory, track patient requests, or view your voluntary donor recognition wallet.</p>
+            <ul class="ll-auth-highlights">
+                <li><i class="fa-solid fa-shield-check" aria-hidden="true"></i> Role-isolated Admin, Hospital, Donor &amp; Patient portals</li>
+                <li><i class="fa-solid fa-qrcode" aria-hidden="true"></i> ISO QR certificate &amp; blood unit traceability</li>
+                <li><i class="fa-solid fa-lock" aria-hidden="true"></i> Brute-force rate-limited &amp; audit-logged sessions</li>
+            </ul>
+        </aside>
 
-<section class="auth-section">
-
-    <div class="auth-card">
-
-        <div class="auth-heading">
-            <span class="hero-label">WELCOME BACK</span>
-            <h1>Login to LifeLink</h1>
-            <p>Access your account and stay connected.</p>
-        </div>
-
-        <form method="POST" class="auth-form">
-            {% csrf_token %}
-
-            {% if form.non_field_errors %}
-            <div class="errorlist">
-                {{ form.non_field_errors }}
-            </div>
-            {% endif %}
-
-            <div class="form-group">
-                <label for="{{ form.username.id_for_label }}">
-                    Username
-                </label>
-                {{ form.username }}
-                {% for error in form.username.errors %}
-                <p class="errorlist">{{ error }}</p>
-                {% endfor %}
+        <div class="auth-card ll-auth-card">
+            <div class="auth-heading">
+                <span class="hero-label">WELCOME BACK</span>
+                <h1>Sign in to LifeLink</h1>
+                <p>Enter your credentials to continue to your dashboard.</p>
             </div>
 
-            <div class="form-group">
-                <label for="{{ form.password.id_for_label }}">
-                    Password
-                </label>
-                <div style="display:flex; gap:0.5rem; align-items:center;">
-                    {{ form.password }}
-                    <button type="button" class="btn-secondary btn-sm" data-password-toggle="{{ form.password.id_for_label }}" aria-label="Toggle password visibility" style="white-space:nowrap;">Show</button>
+            <form method="POST" class="auth-form">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="errorlist">
+                    {{ form.non_field_errors }}
                 </div>
-                {% for error in form.password.errors %}
-                <p class="errorlist">{{ error }}</p>
-                {% endfor %}
+                {% endif %}
+
+                <div class="form-group">
+                    <label for="{{ form.username.id_for_label }}">Username</label>
+                    {{ form.username }}
+                    {% for error in form.username.errors %}
+                    <p class="errorlist">{{ error }}</p>
+                    {% endfor %}
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ form.password.id_for_label }}">Password</label>
+                    <div class="ll-password-wrap">
+                        {{ form.password }}
+                        <button type="button" class="btn-secondary btn-sm" data-password-toggle="{{ form.password.id_for_label }}" aria-label="Toggle password visibility">Show</button>
+                    </div>
+                    {% for error in form.password.errors %}
+                    <p class="errorlist">{{ error }}</p>
+                    {% endfor %}
+                </div>
+
+                <button type="submit" class="auth-submit ll-btn-primary ll-btn-block">
+                    Sign In
+                </button>
+            </form>
+
+            <div class="ll-auth-links">
+                <a href="{% url 'password_reset' %}">Forgot Password?</a>
+                <span>Don't have an account? <a href="{% url 'register' %}">Create one</a></span>
             </div>
-
-            <button type="submit" class="auth-submit">
-                Login
-            </button>
-
-        </form>
-
-        <div class="auth-switch" style="margin-bottom:8px;">
-            <a href="{% url 'password_reset' %}">Forgot Password?</a>
         </div>
-
-        <div class="auth-switch">
-            Don't have an account?
-            <a href="{% url 'register' %}">Create one</a>
-        </div>
-
     </div>
-
 </section>
-
 {% endblock %}

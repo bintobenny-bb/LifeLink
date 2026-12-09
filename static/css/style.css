@@ -1305,3 +1305,4 @@ html[data-theme="dark"] .secondary-btn {
     background: #d62839;
     box-shadow: 0 0 0 4px rgba(214, 40, 57, 0.12);
 }
+@import url('lifelink-redesign.css');

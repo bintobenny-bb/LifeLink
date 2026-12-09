@@ -1,69 +1,51 @@
 {% extends "base.html" %}
 
-{% block title %}My Dashboard | LifeLink{% endblock %}
+{% block title %}Member Hub | LifeLink{% endblock %}
 
 {% block content %}
-
-<section class="dashboard-section">
-
-    <div class="dashboard-welcome">
-        <span class="hero-label">LIFELINK MEMBER</span>
-        <h1>Welcome, {{ request.user.username }}!</h1>
-        <p>What would you like to do today?</p>
+<section class="dashboard-section ll-hub-section">
+    <div class="ll-hub-header">
+        <span class="hero-label">LIFELINK MEMBER HUB</span>
+        <h1>Welcome, {{ request.user.username }}</h1>
+        <p>Select your clinical portal or review notifications below.</p>
     </div>
 
-    <div class="dashboard-options">
-
-        <div class="dashboard-card">
-            <div class="dashboard-icon">❤️</div>
-            <h2>Donate Blood</h2>
-            <p>
-                Become a blood donor, manage your donor profile
-                and help someone in need.
-            </p>
+    <div class="ll-hub-grid">
+        <article class="ll-hub-card">
+            <div class="ll-icon-box is-crimson"><i class="fa-solid fa-hand-holding-medical" aria-hidden="true"></i></div>
+            <h2>Donor Portal</h2>
+            <p>Manage availability, check medical guideline eligibility, book appointments, and view your recognition wallet.</p>
             {% if has_donor_profile %}
-            <a href="{% url 'donor_dashboard' %}" class="dashboard-btn">
-                Open Donor Dashboard →
-            </a>
+            <a href="{% url 'donor_dashboard' %}" class="ll-btn-primary">Open Donor Dashboard &rarr;</a>
             {% else %}
-            <a href="{% url 'register_donor' %}" class="dashboard-btn">
-                Continue as Donor →
-            </a>
+            <a href="{% url 'register_donor' %}" class="ll-btn-primary">Continue as Donor &rarr;</a>
             {% endif %}
-        </div>
+        </article>
 
-        <div class="dashboard-card">
-            <div class="dashboard-icon">🩸</div>
-            <h2>Request Blood</h2>
-            <p>
-                Create your patient profile and request blood
-                when you or someone needs it.
-            </p>
+        <article class="ll-hub-card">
+            <div class="ll-icon-box is-teal"><i class="fa-solid fa-hospital-user" aria-hidden="true"></i></div>
+            <h2>Patient Portal</h2>
+            <p>Submit blood or emergency requests, discover verified hospitals with unreserved stock, and track unit journeys.</p>
             {% if has_patient_profile %}
-            <a href="{% url 'patient_dashboard' %}" class="dashboard-btn">
-                Open Patient Dashboard →
-            </a>
+            <a href="{% url 'patient_dashboard' %}" class="ll-btn-secondary">Open Patient Dashboard &rarr;</a>
             {% else %}
-            <a href="{% url 'register_patient' %}" class="dashboard-btn">
-                Request Blood →
-            </a>
+            <a href="{% url 'register_patient' %}" class="ll-btn-secondary">Request Blood &rarr;</a>
             {% endif %}
-        </div>
-
+        </article>
     </div>
 
-    <div class="dashboard-logout" style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap;">
-        <a href="{% url 'notification_inbox' %}" class="dashboard-btn" style="background:#17212f;">
-            Notifications Inbox ({{ portal_unread_notifications_count }})
+    <div class="ll-hub-footer">
+        <a href="{% url 'notification_inbox' %}" class="ll-btn-secondary">
+            <i class="fa-solid fa-bell" aria-hidden="true"></i>
+            <span>Notifications Inbox ({{ portal_unread_notifications_count }})</span>
         </a>
         <form method="POST" action="{% url 'logout' %}">
             {% csrf_token %}
-            <button type="submit" class="logout-btn">
-                Logout
+            <button type="submit" class="ll-btn-outline">
+                <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+                <span>Logout</span>
             </button>
         </form>
     </div>
-
 </section>
-
 {% endblock %}
