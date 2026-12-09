@@ -1,0 +1,110 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donation Record #{{ record.id }} | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="donations" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Donation Record #{{ record.id }}</h1>
+                    <p>{{ hospital.hospital_name }} &mdash; Donor {{ record.donor.user.get_full_name|default:record.donor.user.username }}</p>
+                </div>
+                <a href="{% url 'hospital_donation_list' %}" class="portal-secondary-btn">Back to Donations</a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card" style="margin-bottom:24px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Donation Details</h2>
+                        <p>Verification Status: <strong>{{ record.get_verification_status_display }}</strong></p>
+                    </div>
+                    {% if record.certificate_number %}
+                    <span class="pill-badge green">{{ record.certificate_number }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="portal-form-grid">
+                    <div><strong>Donor:</strong> {{ record.donor.user.get_full_name|default:record.donor.user.username }} ({{ record.donor.get_blood_group_display }})</div>
+                    <div><strong>Collection Date:</strong> {{ record.donation_date|date:"d M Y" }}</div>
+                    <div><strong>Donation Type:</strong> {{ record.get_donation_type_display }}</div>
+                    <div><strong>Units Collected:</strong> {{ record.units_donated }}</div>
+                    <div><strong>Recorded By:</strong> {{ record.recorded_by.username|default:"-" }}</div>
+                    <div><strong>Verified / Reviewed By:</strong> {{ record.verified_by.username|default:"Pending" }}</div>
+                    {% if record.verified_at %}<div><strong>Verified At:</strong> {{ record.verified_at|date:"d M Y, H:i" }}</div>{% endif %}
+                    {% if record.rejection_reason %}<div><strong>Rejection / Deferral Reason:</strong> {{ record.rejection_reason }}</div>{% endif %}
+                    {% if record.appointment %}<div><strong>Linked Appointment:</strong> #{{ record.appointment.id }} ({{ record.appointment.appointment_date|date:"d M Y" }})</div>{% endif %}
+                    {% if record.camp_registration %}<div><strong>Linked Camp:</strong> {{ record.camp_registration.camp.title }}</div>{% endif %}
+                    <div class="full"><strong>Operational Notes:</strong> {{ record.notes|default:"-" }}</div>
+                </div>
+
+                {% if record.verification_status == 'VERIFIED' %}
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                    {% if record.blood_units.exists %}
+                    {% for unit in record.blood_units.all %}
+                    <a href="{% url 'hospital_unit_detail' unit.id %}" class="portal-secondary-btn">
+                        <i class="fa-solid fa-qrcode"></i> Unit {{ unit.unit_code }} ({{ unit.get_unit_status_display }})
+                    </a>
+                    {% endfor %}
+                    {% elif "manage_inventory" in hospital_permissions %}
+                    <form method="POST" action="{% url 'hospital_unit_create_from_donation' record.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="portal-primary-btn">
+                            <i class="fa-solid fa-barcode"></i> Generate Serialized Blood Unit
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </section>
+
+            {% if verify_form %}
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Medical Officer / Admin Verification</h2>
+                        <p>Verifying issues the donor certificate (with scannable QR) and sends notification. Does not alter blood stock pools until screened.</p>
+                    </div>
+                </div>
+                <form method="POST" action="{% url 'hospital_donation_verify' record.id %}" class="portal-form">
+                    {% csrf_token %}
+                    <div class="portal-form-grid">
+                        {% for field in verify_form %}
+                        <div class="portal-field {% if field.name == 'notes' or field.name == 'reason' %}full{% endif %}">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="portal-form-actions" style="margin-top:20px;">
+                        <button type="submit" class="hospital-success-btn">Submit Verification Decision</button>
+                    </div>
+                </form>
+            </section>
+            {% endif %}
+        </main>
+    </div>
+</body>
+
+</html>

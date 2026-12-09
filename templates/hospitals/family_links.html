@@ -1,0 +1,116 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Family Link Verification | LifeLink Hospital Portal</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="family_links" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Family Link Verification</h1>
+                    <p>Verify mutually consented donor-patient family relationships.</p>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-alert {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card" style="margin-bottom: 1.5rem;">
+                <div class="card-header">
+                    <h2>Pending Verification ({{ pending_links|length }})</h2>
+                </div>
+                {% if pending_links %}
+                <div class="table-responsive">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Patient</th>
+                                <th>Relationship</th>
+                                <th>Mutual Consent</th>
+                                <th>Review</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for link in pending_links %}
+                            <tr>
+                                <td>{{ link.donor.user.username }} ({{ link.donor.blood_group }})</td>
+                                <td>{{ link.patient.user.username }}</td>
+                                <td>{{ link.get_relationship_display }}</td>
+                                <td>Donor &amp; Patient Consented</td>
+                                <td>
+                                    <form method="POST" action="{% url 'hospital_family_link_verify' link.id %}" style="display:inline-flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                                        {% csrf_token %}
+                                        <input type="text" name="notes" placeholder="Verification note" style="max-width: 180px;">
+                                        <button type="submit" name="decision" value="APPROVED" class="btn-primary btn-sm">Approve</button>
+                                        <button type="submit" name="decision" value="REJECTED" class="btn-secondary btn-sm">Reject</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-state">No mutually consented family links awaiting verification.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card">
+                <div class="card-header">
+                    <h2>Recently Reviewed by {{ hospital.hospital_name }}</h2>
+                </div>
+                {% if reviewed_links %}
+                <div class="table-responsive">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Patient</th>
+                                <th>Relationship</th>
+                                <th>Status</th>
+                                <th>Verified By</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for link in reviewed_links %}
+                            <tr>
+                                <td>{{ link.donor.user.username }}</td>
+                                <td>{{ link.patient.user.username }}</td>
+                                <td>{{ link.get_relationship_display }}</td>
+                                <td><span class="status-badge">{{ link.get_status_display }}</span></td>
+                                <td>{% if link.verified_by %}{{ link.verified_by.username }}{% else %}&mdash;{% endif %}</td>
+                                <td>{{ link.decision_notes|default:"—" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-state">No family links reviewed by this hospital yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

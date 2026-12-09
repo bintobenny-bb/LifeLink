@@ -1,0 +1,140 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Donation Intake &amp; Verification | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="donations" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Donations &amp; Clinical Verification</h1>
+                    <p>Record donor intake, convert completed appointments or attended camps, and verify certificates.</p>
+                </div>
+                <a href="{% url 'hospital_donation_intake' %}" class="portal-primary-btn">
+                    <i class="fa-solid fa-plus"></i> Record Donation Intake
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-stats" style="margin-bottom:20px;">
+                <div class="portal-stat-card">
+                    <span>Total Recorded</span>
+                    <strong>{{ counts.total|default:0 }}</strong>
+                </div>
+                <div class="portal-stat-card">
+                    <span>Pending Verification</span>
+                    <strong>{{ counts.pending|default:0 }}</strong>
+                </div>
+                <div class="portal-stat-card">
+                    <span>Verified Donations</span>
+                    <strong>{{ counts.verified|default:0 }}</strong>
+                </div>
+                <div class="portal-stat-card">
+                    <span>Rejected / Deferred</span>
+                    <strong>{{ counts.rejected|default:0 }}</strong>
+                </div>
+            </section>
+
+            {% if convertible_appointments or convertible_camp_regs %}
+            <section class="portal-card" style="margin-bottom:20px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Ready for Donation Intake Conversion</h2>
+                        <p>Completed appointments &amp; attended camp donors not yet converted into donation records</p>
+                    </div>
+                </div>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                    {% for appt in convertible_appointments %}
+                    <a href="{% url 'hospital_donation_intake' %}?appointment_id={{ appt.id }}" class="portal-secondary-btn">
+                        Appt: {{ appt.donor.user.username }} ({{ appt.appointment_date|date:"d M" }})
+                    </a>
+                    {% endfor %}
+                    {% for reg in convertible_camp_regs %}
+                    <a href="{% url 'hospital_donation_intake' %}?camp_registration_id={{ reg.id }}" class="portal-secondary-btn">
+                        Camp: {{ reg.donor.user.username }} ({{ reg.camp.title|truncatechars:18 }})
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="portal-card">
+                <form method="GET" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+                    <input type="text" name="q" value="{{ search_query }}" placeholder="Search donor username, name, certificate #..." style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                    <select name="status" style="padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        <option value="">All Statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="portal-primary-btn">Filter</button>
+                </form>
+
+                {% if records %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Donor</th>
+                                <th>Blood Group</th>
+                                <th>Type / Units</th>
+                                <th>Recorded By</th>
+                                <th>Status</th>
+                                <th>Certificate</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rec in records %}
+                            <tr>
+                                <td>{{ rec.donation_date|date:"d M Y" }}</td>
+                                <td><strong>{{ rec.donor.user.get_full_name|default:rec.donor.user.username }}</strong></td>
+                                <td><span class="pill-badge red">{{ rec.donor.get_blood_group_display }}</span></td>
+                                <td>{{ rec.get_donation_type_display }} ({{ rec.units_donated }}u)</td>
+                                <td>{{ rec.recorded_by.username|default:"-" }}</td>
+                                <td>
+                                    <span class="pill-badge {% if rec.verification_status == 'VERIFIED' %}green{% elif rec.verification_status == 'PENDING' %}orange{% else %}red{% endif %}">
+                                        {{ rec.get_verification_status_display }}
+                                    </span>
+                                </td>
+                                <td>{{ rec.certificate_number|default:"Pending" }}</td>
+                                <td>
+                                    <a href="{% url 'hospital_donation_detail' rec.id %}" class="portal-secondary-btn">
+                                        {% if rec.verification_status == 'PENDING' and "verify_donations" in hospital_permissions %}Verify / Review{% else %}View{% endif %}
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No donation records match the current filter.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

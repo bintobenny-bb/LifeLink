@@ -157,8 +157,17 @@
                     <div class="detail-item">
                         <span class="detail-label">AI Assistant</span>
                         <span class="detail-value">
-                            {% if system_info.ai_configured %}Configured{% else %}API Key Not Set{% endif %}
+                            {% if system_info.ai_configured %}Configured ({{ system_info.ai_model }}){% else %}API Key Not Set ({{ system_info.ai_model }}){% endif %}
+                            <form method="POST" style="display:inline;margin-left:10px;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="check_ai_model">
+                                <button type="submit" class="module-secondary-btn">Test AI Model</button>
+                            </form>
                         </span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Cache Backend</span>
+                        <span class="detail-value">{{ system_info.cache_backend }}</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Email Backend</span>

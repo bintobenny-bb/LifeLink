@@ -1,0 +1,103 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Family Links | LifeLink Patient Portal</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "patients/_portal_sidebar.html" with active_nav="family_links" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Family Links &amp; Consent</h1>
+                    <p>Review, confirm, or revoke consented family relationships with registered donors.</p>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-alert {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="portal-alert info" style="margin-bottom: 1rem;">
+                <i class="fa-solid fa-heart-pulse"></i>
+                <strong>Patient Access Guarantee:</strong> Blood access, emergency priority, and clinical allocation NEVER depend on family links or recognition credits. {{ vnrbd_notice }}
+            </div>
+
+            <section class="portal-card">
+                <div class="card-header">
+                    <h2>Family Link Requests</h2>
+                </div>
+                {% if family_links %}
+                <div class="table-responsive">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Relationship</th>
+                                <th>Status</th>
+                                <th>Verifying Hospital</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for link in family_links %}
+                            <tr>
+                                <td>{{ link.donor.user.username }} ({{ link.donor.blood_group }})</td>
+                                <td>{{ link.get_relationship_display }}</td>
+                                <td><span class="status-badge">{{ link.get_status_display }}</span></td>
+                                <td>{% if link.verifying_hospital %}{{ link.verifying_hospital.hospital_name }}{% else %}Any Verified Hospital{% endif %}</td>
+                                <td>
+                                    {% if link.status == "PENDING_CONSENT" %}
+                                    <form method="POST" action="{% url 'patient_family_link_respond' link.id %}" style="display:inline-flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                                        {% csrf_token %}
+                                        {% if not link.verifying_hospital %}
+                                        <select name="hospital_id">
+                                            <option value="">Any Verified Hospital</option>
+                                            {% for hosp in verified_hospitals %}
+                                            <option value="{{ hosp.id }}">{{ hosp.hospital_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        {% endif %}
+                                        <button type="submit" name="decision" value="accept" class="btn-primary btn-sm">Confirm Consent</button>
+                                        <button type="submit" name="decision" value="decline" class="btn-secondary btn-sm">Decline</button>
+                                    </form>
+                                    {% elif link.status != "REVOKED" and link.status != "REJECTED" %}
+                                    <form method="POST" action="{% url 'patient_family_link_revoke' link.id %}" style="display:inline;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn-secondary btn-sm">Revoke</button>
+                                    </form>
+                                    {% else %}
+                                    {{ link.decision_notes|default:"Closed" }}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-state">No family link requests found.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

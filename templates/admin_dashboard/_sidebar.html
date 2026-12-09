@@ -79,6 +79,12 @@
             <i class="fa-solid fa-shield-halved"></i>
             <span>Audit Logs</span>
         </a>
+        <a href="{% url 'admin_wallet_audit' %}"
+            class="nav-link{% if active_nav == 'wallet_audit' %} active{% endif %}"
+            {% if active_nav == 'wallet_audit' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-wallet"></i>
+            <span>Recognition Wallet</span>
+        </a>
         <a href="{% url 'admin_settings' %}"
             class="nav-link{% if active_nav == 'settings' %} active{% endif %}"
             {% if active_nav == 'settings' %}aria-current="page"{% endif %}>

@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
 from accounts.models import User
@@ -10,7 +10,7 @@ from donors.services import (
 )
 from hospitals.models import HospitalProfile
 from inventory.compatibility import get_compatible_donor_blood_groups
-from inventory.models import BloodInventory
+from inventory.models import FREE_UNITS_EXPRESSION, BloodInventory
 from notifications.models import Notification
 from notifications.services import create_notification
 from patients.services import haversine_km
@@ -85,7 +85,7 @@ def identify_nearby_verified_hospitals(
             blood_group__in=compatible_groups,
         )
         .values("hospital_id")
-        .annotate(units=Sum(F("units_available") - F("units_reserved")))
+        .annotate(units=Sum(FREE_UNITS_EXPRESSION))
     }
 
     verified_hospitals = HospitalProfile.objects.filter(

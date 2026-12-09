@@ -3,8 +3,12 @@ from accounts.models import User
 from .models import (
     BloodInventory,
     BloodStockTransfer,
+    BloodUnit,
     InventoryAllocation,
     StockAdjustmentLog,
+    TTIScreeningPanel,
+    UnitEvent,
+    WastageRecord,
 )
 
 
@@ -128,3 +132,47 @@ class BloodStockTransferAdmin(admin.ModelAdmin):
         'source_batch__batch_number',
     )
     readonly_fields = ('created_at', 'completed_at', 'updated_at')
+
+
+@admin.register(BloodUnit)
+class BloodUnitAdmin(admin.ModelAdmin):
+    list_display = (
+        'unit_code',
+        'blood_group',
+        'component',
+        'unit_status',
+        'testing_status',
+        'current_hospital',
+        'expiry_date',
+    )
+    list_filter = ('unit_status', 'testing_status', 'blood_group', 'component')
+    search_fields = ('unit_code', 'current_hospital__hospital_name', 'inventory_batch__batch_number')
+    readonly_fields = ('public_tracking_token', 'created_at', 'updated_at')
+
+
+@admin.register(UnitEvent)
+class UnitEventAdmin(admin.ModelAdmin):
+    list_display = ('unit', 'event_type', 'from_status', 'to_status', 'hospital', 'actor', 'created_at')
+    list_filter = ('event_type',)
+    search_fields = ('unit__unit_code', 'hospital__hospital_name', 'notes')
+    readonly_fields = ('unit', 'event_type', 'from_status', 'to_status', 'hospital', 'actor', 'related_request', 'related_transfer', 'notes', 'created_at')
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(TTIScreeningPanel)
+class TTIScreeningPanelAdmin(admin.ModelAdmin):
+    list_display = ('unit', 'hospital', 'assay_method', 'reagent_lot_number', 'overall_status', 'screened_by', 'screened_at')
+    list_filter = ('overall_status', 'assay_method')
+    search_fields = ('unit__unit_code', 'reagent_lot_number', 'hospital__hospital_name')
+
+
+@admin.register(WastageRecord)
+class WastageRecordAdmin(admin.ModelAdmin):
+    list_display = ('hospital', 'blood_unit', 'inventory_batch', 'units_discarded', 'reason', 'disposal_verified', 'recorded_by', 'witnessed_by', 'created_at')
+    list_filter = ('reason', 'disposal_verified')
+    search_fields = ('blood_unit__unit_code', 'inventory_batch__batch_number', 'hospital__hospital_name')

@@ -21,8 +21,13 @@ from ai_assistant.services.demand_forecast import (
     dispatch_shortage_alerts_to_admins,
     generate_blood_demand_insights,
 )
+from ai_assistant.services.gemini_service import (
+    check_gemini_availability,
+    get_gemini_model_name,
+)
 from hospitals.models import HospitalProfile
-from donors.models import DonorAlert, DonorProfile
+from donors.models import CreditTransaction, DonorAlert, DonorProfile, FamilyLink
+from donors.wallet import VNRBD_WALLET_NOTICE, WalletError, reverse_credit_transaction
 from patients.models import PatientProfile
 from requests_app.emergency_services import (
     EmergencyBroadcastError,
@@ -35,7 +40,11 @@ from requests_app.models import (
     EmergencyBroadcast,
     OPEN_REQUEST_STATUSES,
 )
-from inventory.models import BloodInventory
+from inventory.models import (
+    FREE_UNITS_EXPRESSION,
+    BloodInventory,
+    total_free_units,
+)
 from inventory.transfers import (
     evaluate_and_dispatch_critical_stock_alerts,
     get_critical_stock_thresholds,
@@ -97,9 +106,7 @@ def admin_dashboard(request):
     total_patients = PatientProfile.objects.count()
 
     available_qs = BloodInventory.objects.available()
-    available_units = (
-        available_qs.aggregate(total=Sum("units_available"))["total"] or 0
-    )
+    available_units = total_free_units(available_qs)
     pending_requests = BloodRequest.objects.filter(
         status=BloodRequest.RequestStatus.PENDING
     ).count()
@@ -142,7 +149,7 @@ def admin_dashboard(request):
     units_by_group = {
         row["blood_group"]: row["units"] or 0
         for row in available_qs.values("blood_group").annotate(
-            units=Sum("units_available")
+            units=Sum(FREE_UNITS_EXPRESSION)
         )
     }
     max_group_units = max(units_by_group.values(), default=0)
@@ -1109,12 +1116,7 @@ def inventory_management(request):
 
     today = timezone.localdate()
     total_records = BloodInventory.objects.count()
-    available_units = (
-        BloodInventory.objects.available().aggregate(
-            total=Sum("units_available")
-        )["total"]
-        or 0
-    )
+    available_units = total_free_units(BloodInventory.objects.available())
     testing_pending_count = BloodInventory.objects.filter(
         testing_status=BloodInventory.TestingStatus.PENDING
     ).count()
@@ -1588,7 +1590,7 @@ def request_detail(request, request_id):
             blood_group=blood_request.blood_group,
             component=blood_request.component,
         )
-        .aggregate(total=Sum("units_available"))["total"]
+        .aggregate(total=Sum(FREE_UNITS_EXPRESSION))["total"]
         or 0
     )
 
@@ -1983,9 +1985,7 @@ def reports_analytics(request):
         BloodInventory.objects.aggregate(total=Sum("units_available"))["total"]
         or 0
     )
-    available_units = (
-        available_qs.aggregate(total=Sum("units_available"))["total"] or 0
-    )
+    available_units = total_free_units(available_qs)
     expiring_soon_batches = (
         BloodInventory.objects.select_related("hospital")
         .filter(
@@ -2004,7 +2004,7 @@ def reports_analytics(request):
     avail_group_map = {
         row["blood_group"]: row["units"] or 0
         for row in available_qs.values("blood_group").annotate(
-            units=Sum("units_available")
+            units=Sum(FREE_UNITS_EXPRESSION)
         )
     }
     total_group_map = {
@@ -2032,7 +2032,7 @@ def reports_analytics(request):
     comp_map = {
         row["component"]: (row["units"] or 0, row["batches"] or 0)
         for row in available_qs.values("component").annotate(
-            units=Sum("units_available"),
+            units=Sum(FREE_UNITS_EXPRESSION),
             batches=Count("id"),
         )
     }
@@ -2199,13 +2199,29 @@ def admin_settings(request):
                 "Database JSON snapshot created in backups/.",
             )
             return redirect("admin_settings")
+        elif action == "check_ai_model":
+            health = check_gemini_availability()
+            if health["available"]:
+                messages.success(
+                    request,
+                    f"AI Health Check Passed ({health['model']}): {health['detail']}",
+                )
+            else:
+                messages.warning(
+                    request,
+                    f"AI Health Check ({health['model']}): {health['detail']}",
+                )
+            return redirect("admin_settings")
 
     db_engine = settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1]
+    cache_backend = settings.CACHES["default"]["BACKEND"].rsplit(".", 1)[-1]
     system_info = {
         "database_backend": "MySQL / MariaDB" if db_engine == "mysql" else db_engine.upper(),
+        "cache_backend": cache_backend,
         "timezone": settings.TIME_ZONE,
         "debug_mode": settings.DEBUG,
         "ai_configured": bool(os.getenv("GEMINI_API_KEY")),
+        "ai_model": get_gemini_model_name(),
         "email_backend": settings.EMAIL_BACKEND.rsplit(".", 1)[-1],
     }
 
@@ -2529,6 +2545,78 @@ def audit_logs(request):
     )
 
 
+@staff_admin_required("You are not authorized to audit donor recognition credits.")
+def admin_wallet_audit(request):
+    search_query = request.GET.get("q", "").strip()
+    selected_type = request.GET.get("type", "").strip()
+
+    tx_qs = CreditTransaction.objects.select_related(
+        "donor", "donor__user", "donation_record", "created_by"
+    ).all()
+    if search_query:
+        tx_qs = tx_qs.filter(
+            Q(donor__user__username__icontains=search_query)
+            | Q(description__icontains=search_query)
+        )
+    if selected_type in CreditTransaction.TransactionType.values:
+        tx_qs = tx_qs.filter(transaction_type=selected_type)
+
+    reversed_ids = set(
+        CreditTransaction.objects.filter(
+            related_transaction__isnull=False,
+            transaction_type__in=[
+                CreditTransaction.TransactionType.REVERSED,
+                CreditTransaction.TransactionType.EXPIRED,
+            ],
+        ).values_list("related_transaction_id", flat=True)
+    )
+
+    paginator = Paginator(tx_qs, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    family_links = (
+        FamilyLink.objects.select_related(
+            "donor", "donor__user", "patient", "patient__user", "verifying_hospital"
+        )
+        .order_by("-created_at", "-id")[:20]
+    )
+
+    return render(
+        request,
+        "admin_dashboard/wallet_audit.html",
+        {
+            "page_obj": page_obj,
+            "transactions": page_obj.object_list,
+            "reversed_ids": reversed_ids,
+            "family_links": family_links,
+            "search_query": search_query,
+            "selected_type": selected_type,
+            "type_choices": CreditTransaction.TransactionType.choices,
+            "vnrbd_notice": VNRBD_WALLET_NOTICE,
+        },
+    )
+
+
+@staff_admin_required("You are not authorized to reverse recognition credits.")
+@require_POST
+def admin_wallet_reverse(request, tx_id):
+    reason = request.POST.get("reason", "").strip()
+    try:
+        reversal = reverse_credit_transaction(
+            transaction_id=tx_id,
+            actor=request.user,
+            reason=reason,
+        )
+    except WalletError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f"Reversed transaction #{tx_id} with audit entry #{reversal.id}.",
+        )
+    return redirect("admin_wallet_audit")
+
+
 def pwa_manifest(request):
     """Web App Manifest for installable LifeLink PWA experience."""
     manifest = {
@@ -2546,7 +2634,19 @@ def pwa_manifest(request):
                 "sizes": "any",
                 "type": "image/svg+xml",
                 "purpose": "any maskable",
-            }
+            },
+            {
+                "src": "/static/icons/lifelink-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": "/static/icons/lifelink-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
         ],
     }
     return JsonResponse(
@@ -2562,7 +2662,9 @@ const OFFLINE_URL = '/offline/';
 const PRECACHE_URLS = [
   OFFLINE_URL,
   '/static/css/style.css',
-  '/static/icons/lifelink-icon.svg'
+  '/static/icons/lifelink-icon.svg',
+  '/static/icons/lifelink-192.png',
+  '/static/icons/lifelink-512.png'
 ];
 
 self.addEventListener('install', (event) => {

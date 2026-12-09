@@ -1,0 +1,179 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recognition Wallet &amp; Family Links | LifeLink</title>
+
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/donor-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "donors/_portal_sidebar.html" with active_nav="wallet" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Recognition Wallet &amp; Family Links</h1>
+                    <p>Non-monetary voluntary donation recognition ledger and consented family relationships.</p>
+                </div>
+                <div class="topbar-actions">
+                    <span class="portal-pill">{{ donor.blood_group }}</span>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-alert {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="portal-alert info" style="margin-bottom: 1rem;">
+                <i class="fa-solid fa-shield-heart"></i>
+                <strong>Non-Monetary VNRBD Safeguard:</strong> {{ wallet.vnrbd_notice }}
+            </div>
+
+            <section class="stats-grid" style="margin-bottom: 1.5rem;">
+                <div class="stat-card">
+                    <div class="stat-label">Active Recognition Points</div>
+                    <div class="stat-value">{{ wallet.active_balance }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Earned</div>
+                    <div class="stat-value">{{ wallet.total_earned }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Expired</div>
+                    <div class="stat-value">{{ wallet.total_expired }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Reversed</div>
+                    <div class="stat-value">{{ wallet.total_reversed }}</div>
+                </div>
+            </section>
+
+            <section class="portal-card" style="margin-bottom: 1.5rem;">
+                <div class="card-header">
+                    <h2>Recognition Transaction Ledger</h2>
+                </div>
+                {% if transactions %}
+                <div class="table-responsive">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Type</th>
+                                <th>Points</th>
+                                <th>Description</th>
+                                <th>Expires</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tx in transactions %}
+                            <tr>
+                                <td>{{ tx.created_at|date:"d M Y H:i" }}</td>
+                                <td><span class="status-badge">{{ tx.get_transaction_type_display }}</span></td>
+                                <td><strong>{% if tx.amount > 0 %}+{% endif %}{{ tx.amount }}</strong></td>
+                                <td>{{ tx.description }}</td>
+                                <td>{% if tx.expires_at %}{{ tx.expires_at|date:"d M Y" }}{% else %}&mdash;{% endif %}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-state">No recognition transactions yet. Hospital-verified donations automatically earn non-monetary points.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card" style="margin-bottom: 1.5rem;">
+                <div class="card-header">
+                    <h2>Link a Family Member (Mutual Consent Required)</h2>
+                </div>
+                <form method="POST" action="{% url 'donor_family_link_request' %}" class="portal-form-grid">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="patient_identifier">Patient Username or Email</label>
+                        <input type="text" id="patient_identifier" name="patient_identifier" required placeholder="patient_username or email">
+                    </div>
+                    <div class="form-group">
+                        <label for="relationship">Relationship</label>
+                        <select id="relationship" name="relationship" required>
+                            {% for value, label in relationship_choices %}
+                            <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="hospital_id">Preferred Verifying Hospital (Optional)</label>
+                        <select id="hospital_id" name="hospital_id">
+                            <option value="">Any Verified Hospital</option>
+                            {% for hosp in verified_hospitals %}
+                            <option value="{{ hosp.id }}">{{ hosp.hospital_name }} ({{ hosp.city }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn-primary">Send Consent Request</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="portal-card">
+                <div class="card-header">
+                    <h2>My Family Links</h2>
+                </div>
+                {% if family_links %}
+                <div class="table-responsive">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Patient</th>
+                                <th>Relationship</th>
+                                <th>Status</th>
+                                <th>Hospital</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for link in family_links %}
+                            <tr>
+                                <td>{{ link.patient.user.username }}</td>
+                                <td>{{ link.get_relationship_display }}</td>
+                                <td><span class="status-badge">{{ link.get_status_display }}</span></td>
+                                <td>{% if link.verifying_hospital %}{{ link.verifying_hospital.hospital_name }}{% else %}Pending Selection{% endif %}</td>
+                                <td>
+                                    {% if link.status != "REVOKED" and link.status != "REJECTED" %}
+                                    <form method="POST" action="{% url 'donor_family_link_revoke' link.id %}" style="display:inline;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn-secondary btn-sm">Revoke</button>
+                                    </form>
+                                    {% else %}
+                                    &mdash;
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-state">No family links requested yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

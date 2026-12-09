@@ -63,6 +63,22 @@ class AdminUrlConfigurationTests(SimpleTestCase):
         "notification_inbox_detail": {"notification_id": 1},
         "notification_inbox_toggle_read": {"notification_id": 1},
         "hospital_request_allocate": {"request_id": 1},
+        "hospital_staff_edit": {"membership_id": 1},
+        "hospital_staff_toggle": {"membership_id": 1},
+        "hospital_donation_detail": {"record_id": 1},
+        "hospital_donation_verify": {"record_id": 1},
+        "hospital_unit_create_from_donation": {"record_id": 1},
+        "hospital_unit_detail": {"unit_id": 1},
+        "hospital_unit_action": {"unit_id": 1},
+        "hospital_unit_tti_screen": {"unit_id": 1},
+        "hospital_wastage_witness": {"wastage_id": 1},
+        "hospital_family_link_verify": {"link_id": 1},
+        "hospital_api_key_revoke": {"key_id": 1},
+        "donor_family_link_revoke": {"link_id": 1},
+        "patient_family_link_respond": {"link_id": 1},
+        "patient_family_link_revoke": {"link_id": 1},
+        "admin_wallet_reverse": {"tx_id": 1},
+        "public_unit_journey": {"token": "sample-token"},
         "hospital_allocation_issue": {"request_id": 1, "allocation_id": 1},
         "hospital_allocation_release": {"request_id": 1, "allocation_id": 1},
         "hospital_send_donor_alert": {"donor_id": 1},
@@ -643,6 +659,62 @@ class PhaseTenSecurityProductionTests(TestCase):
             ).exists()
         )
 
+    @override_settings(
+        TRUSTED_PROXY_IPS=["10.0.0.1", "10.0.1.0/24"],
+        LIFELINK_LOGIN_RATE_LIMIT=2,
+        LIFELINK_LOGIN_RATE_WINDOW_SECONDS=300,
+    )
+    def test_trusted_proxy_ip_extraction_and_spoof_resistance(self):
+        from django.test import RequestFactory
+        from accounts.rate_limit import get_client_ip
+
+        rf = RequestFactory()
+        # Untrusted REMOTE_ADDR cannot spoof X-Forwarded-For
+        untrusted = rf.get(
+            "/",
+            REMOTE_ADDR="198.51.100.77",
+            HTTP_X_FORWARDED_FOR="1.1.1.1",
+        )
+        self.assertEqual(get_client_ip(untrusted), "198.51.100.77")
+
+        # Trusted proxy uses rightmost non-trusted IP (resists left-side spoof)
+        trusted_chain = rf.get(
+            "/",
+            REMOTE_ADDR="10.0.0.1",
+            HTTP_X_FORWARDED_FOR="9.9.9.9, 203.0.113.50, 10.0.1.42",
+        )
+        self.assertEqual(get_client_ip(trusted_chain), "203.0.113.50")
+
+        # Malformed X-Forwarded-For falls back safely to REMOTE_ADDR
+        malformed = rf.get(
+            "/",
+            REMOTE_ADDR="10.0.0.1",
+            HTTP_X_FORWARDED_FOR="not-an-ip, <script>",
+        )
+        self.assertEqual(get_client_ip(malformed), "10.0.0.1")
+
+        # Missing REMOTE_ADDR returns None safely
+        missing = rf.get("/")
+        missing.META["REMOTE_ADDR"] = ""
+        self.assertIsNone(get_client_ip(missing))
+
+        # Spoofed X-Forwarded-For cannot bypass login rate limit when REMOTE_ADDR is untrusted
+        login_url = reverse("login")
+        for idx in range(2):
+            self.client.post(
+                login_url,
+                {"username": "p10-spoof", "password": "wrong"},
+                REMOTE_ADDR="198.51.100.88",
+                HTTP_X_FORWARDED_FOR=f"1.2.3.{idx + 1}",
+            )
+        blocked = self.client.post(
+            login_url,
+            {"username": "p10-spoof", "password": "wrong"},
+            REMOTE_ADDR="198.51.100.88",
+            HTTP_X_FORWARDED_FOR="1.2.3.99",
+        )
+        self.assertEqual(blocked.status_code, 429)
+
     def test_password_reset_flow_and_audit_log(self):
         resp = self.client.get(reverse("password_reset"))
         self.assertEqual(resp.status_code, 200)
@@ -960,4 +1032,43 @@ class FinalBackupRecoveryTransactionTests(TransactionTestCase):
                     actor=loaded, details="Backup recovery check entry"
                 ).count(),
                 1,
+            )
+
+    def test_encrypted_backup_checksum_and_isolated_restore_roundtrip(self):
+        import hashlib
+        import os
+        from unittest.mock import patch
+        from cryptography.fernet import Fernet
+
+        key = Fernet.generate_key().decode("utf-8")
+        restored_user = User.objects.create_user(
+            username="enc-recover-user",
+            email="encrecover@example.com",
+            password="RecoverPassword#123",
+            role=User.Role.INDIVIDUAL,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            enc_file = Path(tmp_dir) / "recovery_snapshot.json.enc"
+            plain_file = Path(tmp_dir) / "decrypted.json"
+            with patch.dict(os.environ, {"LIFELINK_BACKUP_ENCRYPTION_KEY": key}):
+                call_command("backup_database", output=str(enc_file), encrypt=True, verbosity=0)
+
+            self.assertTrue(enc_file.exists())
+            sha_file = Path(f"{enc_file}.sha256")
+            self.assertTrue(sha_file.exists())
+            expected_hash = hashlib.sha256(enc_file.read_bytes()).hexdigest()
+            self.assertIn(expected_hash, sha_file.read_text(encoding="utf-8"))
+
+            # Verify ciphertext does not contain plaintext username
+            raw_bytes = enc_file.read_bytes()
+            self.assertNotIn(b"enc-recover-user", raw_bytes)
+
+            # Decrypt & restore into flushed isolated test DB
+            plain_file.write_bytes(Fernet(key.encode("utf-8")).decrypt(raw_bytes))
+            call_command("flush", verbosity=0, interactive=False)
+            self.assertEqual(User.objects.count(), 0)
+            call_command("loaddata", str(plain_file), verbosity=0)
+            self.assertIsNotNone(
+                User.objects.filter(username="enc-recover-user").first()
             )

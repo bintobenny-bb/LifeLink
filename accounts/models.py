@@ -70,6 +70,19 @@ class AuditLog(models.Model):
         TRANSFER_COMPLETED = "TRANSFER_COMPLETED", "Stock Transfer Completed"
         AI_RATE_LIMITED = "AI_RATE_LIMITED", "AI Endpoint Rate Limited"
         BACKUP_CREATED = "BACKUP_CREATED", "Database Backup Exported"
+        STAFF_CREATED = "STAFF_CREATED", "Hospital Staff Account Created"
+        STAFF_UPDATED = "STAFF_UPDATED", "Hospital Staff Account Updated"
+        DONATION_RECORDED = "DONATION_RECORDED", "Donation Intake Recorded"
+        DONATION_VERIFIED = "DONATION_VERIFIED", "Donation Verified"
+        DONATION_REJECTED = "DONATION_REJECTED", "Donation Rejected / Deferred"
+        TTI_SCREENED = "TTI_SCREENED", "TTI Screening Recorded"
+        WASTAGE_VERIFIED = "WASTAGE_VERIFIED", "Disposal / Wastage Verified"
+        CREDIT_AWARDED = "CREDIT_AWARDED", "Recognition Credit Awarded"
+        CREDIT_REVERSED = "CREDIT_REVERSED", "Recognition Credit Reversed"
+        FAMILY_LINK_VERIFIED = "FAMILY_LINK_VERIFIED", "Family Link Verified"
+        FAMILY_LINK_REVOKED = "FAMILY_LINK_REVOKED", "Family Link Revoked"
+        API_KEY_CREATED = "API_KEY_CREATED", "Hospital API Key Created"
+        API_KEY_REVOKED = "API_KEY_REVOKED", "Hospital API Key Revoked"
 
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,

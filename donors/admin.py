@@ -1,11 +1,13 @@
 from django.contrib import admin
 from .models import (
     CampRegistration,
+    CreditTransaction,
     DonationAppointment,
     DonationCamp,
     DonationRecord,
     DonorAlert,
     DonorProfile,
+    FamilyLink,
 )
 
 
@@ -144,3 +146,40 @@ class DonationAppointmentAdmin(admin.ModelAdmin):
     )
     list_filter = ('status', 'time_slot', 'appointment_date')
     search_fields = ('donor__user__username', 'hospital__hospital_name')
+
+
+@admin.register(CreditTransaction)
+class CreditTransactionAdmin(admin.ModelAdmin):
+    list_display = (
+        'donor',
+        'transaction_type',
+        'amount',
+        'donation_record',
+        'expires_at',
+        'is_non_monetary',
+        'created_at',
+    )
+    list_filter = ('transaction_type', 'is_non_monetary')
+    search_fields = ('donor__user__username', 'description')
+    readonly_fields = ('is_non_monetary', 'created_at')
+
+
+@admin.register(FamilyLink)
+class FamilyLinkAdmin(admin.ModelAdmin):
+    list_display = (
+        'donor',
+        'patient',
+        'relationship',
+        'status',
+        'donor_consented',
+        'patient_consented',
+        'verifying_hospital',
+        'created_at',
+    )
+    list_filter = ('status', 'relationship', 'donor_consented', 'patient_consented')
+    search_fields = (
+        'donor__user__username',
+        'patient__user__username',
+        'verifying_hospital__hospital_name',
+    )
+    readonly_fields = ('created_at', 'updated_at')

@@ -56,3 +56,34 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.title} - {self.recipient.username}"
+
+
+class CommunicationDispatchLog(models.Model):
+    """Audit log for consent-gated SMS & WhatsApp emergency notifications."""
+
+    class Channel(models.TextChoices):
+        SMS = "SMS", "SMS"
+        WHATSAPP = "WHATSAPP", "WhatsApp"
+
+    class DeliveryStatus(models.TextChoices):
+        SENT = "SENT", "Sent"
+        SKIPPED_OPT_OUT = "SKIPPED_OPT_OUT", "Skipped (Opt-Out / No Consent)"
+        FAILED = "FAILED", "Failed"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="communication_logs",
+    )
+    channel = models.CharField(max_length=16, choices=Channel.choices)
+    destination = models.CharField(max_length=24, blank=True)
+    status = models.CharField(max_length=24, choices=DeliveryStatus.choices)
+    provider = models.CharField(max_length=32, default="log")
+    reason = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.channel} -> {self.recipient.username}: {self.status}"

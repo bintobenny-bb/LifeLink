@@ -2,6 +2,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
@@ -56,6 +57,8 @@ class DonorProfile(models.Model):
     contact_consent = models.BooleanField(default=False)
     location_sharing_consent = models.BooleanField(default=False)
     public_recognition_opt_in = models.BooleanField(default=False)
+    sms_opt_in = models.BooleanField(default=False)
+    whatsapp_opt_in = models.BooleanField(default=False)
 
     latitude = models.DecimalField(
         max_digits=9,
@@ -132,6 +135,37 @@ class DonationRecord(models.Model):
         null=True,
     )
     certificate_issued_at = models.DateTimeField(null=True, blank=True)
+    collection_datetime = models.DateTimeField(null=True, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_donations",
+    )
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verified_donations",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=255, blank=True)
+    appointment = models.OneToOneField(
+        "DonationAppointment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="donation_record",
+    )
+    camp_registration = models.OneToOneField(
+        "CampRegistration",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="donation_record",
+    )
     notes = models.TextField(blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -383,4 +417,167 @@ class DonationAppointment(models.Model):
         return (
             f"{self.donor.user.username} @ {self.hospital.hospital_name} "
             f"({self.appointment_date} {self.time_slot})"
+        )
+
+
+class CreditTransaction(models.Model):
+    """Immutable non-monetary donor recognition ledger (VNRBD-compliant)."""
+
+    class TransactionType(models.TextChoices):
+        EARNED = "EARNED", "Earned"
+        REDEEMED = "REDEEMED", "Redeemed (Non-Monetary)"
+        EXPIRED = "EXPIRED", "Expired"
+        REVERSED = "REVERSED", "Reversed"
+
+    donor = models.ForeignKey(
+        DonorProfile,
+        on_delete=models.CASCADE,
+        related_name="credit_transactions",
+    )
+    transaction_type = models.CharField(
+        max_length=20,
+        choices=TransactionType.choices,
+    )
+    amount = models.IntegerField(
+        help_text="Positive for Earned; negative for Expired, Reversed, or non-monetary Redeemed."
+    )
+    donation_record = models.ForeignKey(
+        DonationRecord,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="credit_transactions",
+    )
+    related_transaction = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="child_transactions",
+    )
+    expires_at = models.DateField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_credit_transactions",
+    )
+    description = models.CharField(max_length=255)
+    is_non_monetary = models.BooleanField(default=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def clean(self):
+        if self.amount == 0:
+            raise ValidationError("Credit transaction amount cannot be zero.")
+        if self.transaction_type == self.TransactionType.EARNED and self.amount <= 0:
+            raise ValidationError("Earned credit transactions must have a positive amount.")
+        if (
+            self.transaction_type
+            in {
+                self.TransactionType.REDEEMED,
+                self.TransactionType.EXPIRED,
+                self.TransactionType.REVERSED,
+            }
+            and self.amount >= 0
+        ):
+            raise ValidationError(
+                "Redeemed, Expired, and Reversed transactions must have a negative amount."
+            )
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValidationError(
+                "CreditTransaction ledger entries are immutable and cannot be modified."
+            )
+        self.is_non_monetary = True
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(
+            "CreditTransaction ledger entries are immutable and cannot be deleted."
+        )
+
+    def __str__(self):
+        return f"{self.donor.user.username}: {self.transaction_type} ({self.amount:+d})"
+
+
+class FamilyLink(models.Model):
+    """Consented, hospital-verified donor-to-patient family relationship."""
+
+    class RelationshipType(models.TextChoices):
+        PARENT = "PARENT", "Parent"
+        SPOUSE = "SPOUSE", "Spouse"
+        CHILD = "CHILD", "Child"
+        SIBLING = "SIBLING", "Sibling"
+        OTHER = "OTHER", "Other Relative"
+
+    class LinkStatus(models.TextChoices):
+        PENDING_CONSENT = "PENDING_CONSENT", "Awaiting Mutual Consent"
+        PENDING_VERIFICATION = "PENDING_VERIFICATION", "Pending Hospital Verification"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        REVOKED = "REVOKED", "Revoked"
+
+    donor = models.ForeignKey(
+        DonorProfile,
+        on_delete=models.CASCADE,
+        related_name="family_links",
+    )
+    patient = models.ForeignKey(
+        "patients.PatientProfile",
+        on_delete=models.CASCADE,
+        related_name="family_links",
+    )
+    relationship = models.CharField(
+        max_length=20,
+        choices=RelationshipType.choices,
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=LinkStatus.choices,
+        default=LinkStatus.PENDING_CONSENT,
+    )
+    donor_consented = models.BooleanField(default=False)
+    donor_consented_at = models.DateTimeField(null=True, blank=True)
+    patient_consented = models.BooleanField(default=False)
+    patient_consented_at = models.DateTimeField(null=True, blank=True)
+    verifying_hospital = models.ForeignKey(
+        "hospitals.HospitalProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="family_links",
+    )
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verified_family_links",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    decision_notes = models.CharField(max_length=255, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="revoked_family_links",
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return (
+            f"{self.donor.user.username} <-> {self.patient.user.username} "
+            f"({self.get_relationship_display()} - {self.status})"
         )

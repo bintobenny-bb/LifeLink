@@ -2,6 +2,7 @@ import csv
 from datetime import date, timedelta
 from io import StringIO
 
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -11,6 +12,7 @@ from donors.forms import DonorProfileForm
 from django.test import override_settings
 
 from donors.eligibility import calculate_donor_eligibility
+from donors.recognition import build_verification_qr_svg
 from donors.models import (
     CampRegistration,
     DonationAppointment,
@@ -1153,3 +1155,352 @@ class PhaseNineRecognitionCampsAppointmentsQrTests(TestCase):
             self.assertEqual(
                 appt.status, DonationAppointment.AppointmentStatus.CANCELLED
             )
+
+
+class PhaseElevenQrAndReminderCommandTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.donor_user = User.objects.create_user(
+            username="p11-donor",
+            email="p11-donor@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.donor = DonorProfile.objects.create(
+            user=self.donor_user,
+            date_of_birth=date(1995, 5, 1),
+            gender=DonorProfile.Gender.MALE,
+            blood_group="A+",
+            address="12 Lane",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            is_available=True,
+        )
+        self.hosp_user = User.objects.create_user(
+            username="p11-hosp",
+            email="p11-hosp@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        self.hospital = HospitalProfile.objects.create(
+            user=self.hosp_user,
+            hospital_name="Phase 11 Care Hospital",
+            registration_number="P11-HOSP-01",
+            hospital_type=HospitalProfile.HospitalType.PRIVATE,
+            contact_person="Dr. Eleven",
+            contact_email="p11-hosp@example.com",
+            contact_phone="9876543000",
+            address="100 Main St",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+
+    def test_qr_code_generation_uses_iso_svg_path_and_differs_by_payload(self):
+        svg1 = build_verification_qr_svg("https://lifelink.local/donors/verify/token-one/")
+        svg2 = build_verification_qr_svg("https://lifelink.local/donors/verify/token-two/")
+
+        self.assertIn("<svg", svg1)
+        self.assertIn("<path ", svg1)
+        self.assertIn('viewBox="0 0 ', svg1)
+        self.assertIn('data-verify-payload="https://lifelink.local/donors/verify/token-one/"', svg1)
+        self.assertNotEqual(svg1, svg2)
+
+    def test_send_appointment_reminders_command_is_idempotent(self):
+        DonationAppointment.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            appointment_date=self.today + timedelta(days=1),
+            time_slot=DonationAppointment.TimeSlot.SLOT_10,
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            status=DonationAppointment.AppointmentStatus.BOOKED,
+        )
+
+        out1 = StringIO()
+        call_command("send_appointment_reminders", hours=48, stdout=out1)
+        self.assertIn("1 reminder(s) dispatched", out1.getvalue())
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.donor_user,
+                notification_type=Notification.NotificationType.APPOINTMENT_REMINDER,
+            ).count(),
+            1,
+        )
+
+        # Second invocation within 24h must not duplicate
+        out2 = StringIO()
+        call_command("send_appointment_reminders", hours=48, stdout=out2)
+        self.assertIn("0 reminder(s) dispatched", out2.getvalue())
+
+
+class PhaseFifteenWalletAndFamilyLinkTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.admin_user = User.objects.create_user(
+            username="p15-admin",
+            email="p15admin@example.com",
+            password="StrongPassword#123",
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+        self.hospital_user = User.objects.create_user(
+            username="p15-hosp",
+            email="p15hosp@example.com",
+            password="StrongPassword#123",
+            role=User.Role.HOSPITAL,
+        )
+        self.hospital = HospitalProfile.objects.create(
+            user=self.hospital_user,
+            hospital_name="VNRBD Care Hospital",
+            registration_number="LIC-P15-001",
+            contact_phone="9876543210",
+            address="100 Main Road",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+        self.other_hospital_user = User.objects.create_user(
+            username="p15-hosp2",
+            email="p15hosp2@example.com",
+            password="StrongPassword#123",
+            role=User.Role.HOSPITAL,
+        )
+        self.other_hospital = HospitalProfile.objects.create(
+            user=self.other_hospital_user,
+            hospital_name="Other Verified Hospital",
+            registration_number="LIC-P15-002",
+            contact_phone="9876543211",
+            address="200 Side Road",
+            city="Thrissur",
+            district="Thrissur",
+            state="Kerala",
+            postal_code="680001",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+        self.donor_user = User.objects.create_user(
+            username="p15-donor",
+            email="p15donor@example.com",
+            password="StrongPassword#123",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.donor = DonorProfile.objects.create(
+            user=self.donor_user,
+            date_of_birth=date(1994, 5, 10),
+            gender=DonorProfile.Gender.MALE,
+            blood_group=DonorProfile.BloodGroup.O_POSITIVE,
+            address="12 Donor St",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            is_available=True,
+        )
+        self.patient_user = User.objects.create_user(
+            username="p15-patient",
+            email="p15patient@example.com",
+            password="StrongPassword#123",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.patient = PatientProfile.objects.create(
+            user=self.patient_user,
+            date_of_birth=date(1998, 8, 20),
+            gender=PatientProfile.Gender.FEMALE,
+            address="45 Patient Ave",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            emergency_contact_name="Guardian",
+            emergency_contact_phone="9876500000",
+        )
+
+    def test_verified_donation_credits_immutability_dedupe_expiry_and_admin_reversal(self):
+        from django.core.exceptions import ValidationError
+        from accounts.models import AuditLog
+        from donors.models import CreditTransaction
+        from donors.wallet import (
+            WalletError,
+            award_donation_credits,
+            get_donor_wallet_summary,
+        )
+        from hospitals.donation_services import (
+            record_hospital_donation,
+            verify_hospital_donation,
+        )
+
+        # Pending intake awards zero credits
+        pending_rec = record_hospital_donation(
+            hospital=self.hospital,
+            donor=self.donor,
+            donation_date=self.today,
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            units_donated=1,
+            recorded_by=self.hospital_user,
+        )
+        self.assertEqual(CreditTransaction.objects.filter(donor=self.donor).count(), 0)
+
+        # Hospital verification awards +100 non-monetary credits once
+        verified_rec = verify_hospital_donation(
+            hospital=self.hospital,
+            record_id=pending_rec.id,
+            actor=self.hospital_user,
+            decision=DonationRecord.VerificationStatus.VERIFIED,
+        )
+        self.assertEqual(CreditTransaction.objects.filter(donor=self.donor).count(), 1)
+        tx = CreditTransaction.objects.get(donor=self.donor)
+        self.assertEqual(tx.amount, 100)
+        self.assertTrue(tx.is_non_monetary)
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.ActionType.CREDIT_AWARDED).exists()
+        )
+
+        # Duplicate award call is idempotent
+        self.assertIsNone(award_donation_credits(record=verified_rec, actor=self.hospital_user))
+        self.assertEqual(CreditTransaction.objects.filter(donor=self.donor).count(), 1)
+
+        # Immutable ledger blocks edit & delete
+        tx.amount = 9999
+        with self.assertRaises(ValidationError):
+            tx.save()
+        with self.assertRaises(ValidationError):
+            tx.delete()
+
+        # Donor wallet page renders VNRBD notice and balance
+        self.client.force_login(self.donor_user)
+        wallet_resp = self.client.get(reverse("donor_wallet"))
+        self.assertEqual(wallet_resp.status_code, 200)
+        self.assertContains(wallet_resp, "Indian VNRBD Compliance Notice")
+        self.assertContains(wallet_resp, "100")
+
+        # Non-admin cannot reverse credits
+        reverse_url = reverse("admin_wallet_reverse", args=[tx.id])
+        self.assertEqual(
+            self.client.post(reverse_url, {"reason": "Unauthorized"}).status_code, 302
+        )
+        self.assertEqual(get_donor_wallet_summary(self.donor)["active_balance"], 100)
+
+        # Admin reverses credit with audit reason
+        self.client.force_login(self.admin_user)
+        resp = self.client.post(
+            reverse_url, {"reason": "Duplicate intake correction"}, follow=True
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(get_donor_wallet_summary(self.donor)["active_balance"], 0)
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.ActionType.CREDIT_REVERSED).exists()
+        )
+
+        # Past-due EARNED credits expire automatically into EXPIRED ledger entry
+        past_rec = DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            donation_date=self.today - timedelta(days=800),
+            donation_type=DonationRecord.DonationType.PLASMA,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+        award_donation_credits(record=past_rec, actor=self.hospital_user)
+        summary = get_donor_wallet_summary(self.donor)
+        self.assertEqual(summary["active_balance"], 0)
+        self.assertEqual(summary["total_expired"], 80)
+
+        # VNRBD safeguard: Patient with zero wallet/family credits can submit emergency request
+        self.client.force_login(self.patient_user)
+        req_resp = self.client.post(
+            reverse("patient_request_create"),
+            {
+                "blood_group": BloodRequest.BloodGroup.O_POSITIVE,
+                "component": BloodRequest.Component.WHOLE_BLOOD,
+                "units_required": 1,
+                "required_by": (timezone.now() + timedelta(hours=6)).strftime(
+                    "%Y-%m-%dT%H:%M"
+                ),
+                "priority": BloodRequest.Priority.EMERGENCY,
+                "reason": "Urgent trauma care",
+                "requesting_hospital": self.hospital.id,
+            },
+        )
+        self.assertEqual(req_resp.status_code, 302)
+        self.assertTrue(
+            BloodRequest.objects.filter(
+                patient=self.patient, priority=BloodRequest.Priority.EMERGENCY
+            ).exists()
+        )
+
+    def test_consented_family_link_workflow_hospital_isolation_and_revocation(self):
+        from accounts.models import AuditLog
+        from donors.models import FamilyLink
+        from donors.wallet import WalletError, verify_family_link_by_hospital
+
+        # Donor requests link via portal
+        self.client.force_login(self.donor_user)
+        self.client.post(
+            reverse("donor_family_link_request"),
+            {
+                "patient_identifier": self.patient_user.username,
+                "relationship": FamilyLink.RelationshipType.SIBLING,
+                "hospital_id": self.hospital.id,
+            },
+        )
+        link = FamilyLink.objects.get(donor=self.donor, patient=self.patient)
+        self.assertEqual(link.status, FamilyLink.LinkStatus.PENDING_CONSENT)
+        self.assertTrue(link.donor_consented)
+        self.assertFalse(link.patient_consented)
+
+        # Hospital cannot verify before patient consents
+        with self.assertRaises(WalletError):
+            verify_family_link_by_hospital(
+                link_id=link.id,
+                hospital=self.hospital,
+                actor=self.hospital_user,
+                decision=FamilyLink.LinkStatus.APPROVED,
+            )
+
+        # Patient confirms consent
+        self.client.force_login(self.patient_user)
+        self.client.post(
+            reverse("patient_family_link_respond", args=[link.id]),
+            {"decision": "accept"},
+        )
+        link.refresh_from_db()
+        self.assertEqual(link.status, FamilyLink.LinkStatus.PENDING_VERIFICATION)
+        self.assertTrue(link.patient_consented)
+
+        # Different hospital cannot verify link assigned to self.hospital
+        with self.assertRaises(WalletError):
+            verify_family_link_by_hospital(
+                link_id=link.id,
+                hospital=self.other_hospital,
+                actor=self.other_hospital_user,
+                decision=FamilyLink.LinkStatus.APPROVED,
+            )
+
+        # Assigned hospital approves link
+        self.client.force_login(self.hospital_user)
+        self.client.post(
+            reverse("hospital_family_link_verify", args=[link.id]),
+            {"decision": "APPROVED", "notes": "IDs checked"},
+        )
+        link.refresh_from_db()
+        self.assertEqual(link.status, FamilyLink.LinkStatus.APPROVED)
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.ActionType.FAMILY_LINK_VERIFIED).exists()
+        )
+
+        # Patient revokes link
+        self.client.force_login(self.patient_user)
+        self.client.post(
+            reverse("patient_family_link_revoke", args=[link.id]),
+            {"reason": "Privacy preference"},
+        )
+        link.refresh_from_db()
+        self.assertEqual(link.status, FamilyLink.LinkStatus.REVOKED)
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.ActionType.FAMILY_LINK_REVOKED).exists()
+        )

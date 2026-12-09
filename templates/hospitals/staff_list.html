@@ -1,0 +1,132 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Staff Management | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="staff" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Hospital Staff Management</h1>
+                    <p>Manage role-based clinical &amp; administrative personnel for {{ hospital.hospital_name }} ({{ active_count }} active).</p>
+                </div>
+                <a href="{% url 'hospital_staff_create' %}" class="portal-primary-btn">
+                    <i class="fa-solid fa-user-plus"></i> Add Staff Member
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card" style="margin-bottom:24px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Assigned Staff Accounts</h2>
+                        <p>Each account is restricted strictly to {{ hospital.hospital_name }} and its assigned clinical permissions.</p>
+                    </div>
+                </div>
+
+                {% if staff_members %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Username</th>
+                                <th>Name</th>
+                                <th>Role</th>
+                                <th>Designation</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for member in staff_members %}
+                            <tr>
+                                <td><strong>{{ member.user.username }}</strong></td>
+                                <td>{{ member.user.get_full_name|default:"-" }}</td>
+                                <td><span class="pill-badge blue">{{ member.get_staff_role_display }}</span></td>
+                                <td>{{ member.designation|default:"-" }}</td>
+                                <td>
+                                    <span class="pill-badge {% if member.is_active %}green{% else %}gray{% endif %}">
+                                        {% if member.is_active %}Active{% else %}Deactivated{% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                        <a href="{% url 'hospital_staff_edit' member.id %}" class="portal-secondary-btn">Edit</a>
+                                        <form method="POST" action="{% url 'hospital_staff_toggle' member.id %}" style="margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" class="{% if member.is_active %}portal-danger-btn{% else %}hospital-success-btn{% endif %}">
+                                                {% if member.is_active %}Deactivate{% else %}Activate{% endif %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No additional staff accounts created yet. Only the primary hospital owner account exists.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Recent Hospital Staff Audit Activity</h2>
+                        <p>Recorded operational and administrative events by hospital personnel</p>
+                    </div>
+                </div>
+
+                {% if recent_staff_activity %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Staff User</th>
+                                <th>Action</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in recent_staff_activity %}
+                            <tr>
+                                <td>{{ log.created_at|date:"d M Y, H:i" }}</td>
+                                <td>{{ log.actor.username|default:"System" }}</td>
+                                <td><span class="pill-badge purple">{{ log.get_action_display }}</span></td>
+                                <td>{{ log.details|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No audited staff activity logged yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

@@ -25,6 +25,7 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.getenv("SECRET_KEY")
 
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+LIFELINK_ENV = os.getenv("LIFELINK_ENV", "development").strip().lower()
 
 if not SECRET_KEY:
     raise ValueError("SECRET_KEY is missing from the .env file")
@@ -36,6 +37,12 @@ ALLOWED_HOSTS = [
         "localhost,127.0.0.1",
     ).split(",")
     if host.strip()
+]
+
+TRUSTED_PROXY_IPS = [
+    ip.strip()
+    for ip in os.getenv("TRUSTED_PROXY_IPS", "").split(",")
+    if ip.strip()
 ]
 
 # Transport security only applies when the site is served over HTTPS.
@@ -82,6 +89,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.locale.LocaleMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -104,6 +112,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'notifications.context_processors.unread_notifications',
+                'hospitals.context_processors.hospital_portal_permissions',
                 'accounts.i18n.bilingual_ui',
             ],
         },
@@ -165,12 +174,30 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-        'LOCATION': 'lifelink-cache',
+CACHE_BACKEND = os.getenv('CACHE_BACKEND', 'locmem').strip().lower()
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
+
+if REDIS_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+        }
     }
-}
+elif CACHE_BACKEND == 'db':
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+            'LOCATION': 'lifelink_cache_table',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'lifelink-cache',
+        }
+    }
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
@@ -195,11 +222,30 @@ STATIC_URL = '/static/'
 STATICFILES_DIRS = [
     BASE_DIR / 'static',
 ]
-STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATIC_ROOT = Path(
+    os.getenv('LIFELINK_STATIC_ROOT', str(BASE_DIR / 'staticfiles'))
+)
+if not DEBUG:
+    STORAGES = {
+        'default': {
+            'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        },
+        'staticfiles': {
+            'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+        },
+    }
 
 # Media files (uploaded documents and images)
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = Path(
+    os.getenv('LIFELINK_MEDIA_ROOT', str(BASE_DIR / 'media'))
+)
+DATA_UPLOAD_MAX_MEMORY_SIZE = int(
+    os.getenv('DATA_UPLOAD_MAX_MEMORY_SIZE', str(6 * 1024 * 1024))
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE = int(
+    os.getenv('FILE_UPLOAD_MAX_MEMORY_SIZE', str(5 * 1024 * 1024))
+)
 
 # Email (credentials supplied strictly via environment variables)
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -270,6 +316,130 @@ LIFELINK_AI_RATE_LIMIT = int(
 LIFELINK_AI_RATE_WINDOW_SECONDS = int(
     os.getenv('LIFELINK_AI_RATE_WINDOW_SECONDS', '60')
 )
+LIFELINK_API_READ_RATE_LIMIT = int(
+    os.getenv('LIFELINK_API_READ_RATE_LIMIT', '120')
+)
+LIFELINK_API_WRITE_RATE_LIMIT = int(
+    os.getenv('LIFELINK_API_WRITE_RATE_LIMIT', '30')
+)
+LIFELINK_API_RATE_WINDOW_SECONDS = int(
+    os.getenv('LIFELINK_API_RATE_WINDOW_SECONDS', '60')
+)
+GEMINI_MODEL_NAME = os.getenv('GEMINI_MODEL_NAME', 'gemini-2.5-flash').strip()
+GEMINI_REQUEST_TIMEOUT_SECONDS = max(
+    1, int(os.getenv('GEMINI_REQUEST_TIMEOUT_SECONDS', '15'))
+)
+
+# Celery + Redis Background Automation
+CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', REDIS_URL).strip()
+CELERY_RESULT_BACKEND = os.getenv('CELERY_RESULT_BACKEND', CELERY_BROKER_URL).strip()
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ALWAYS_EAGER = not bool(CELERY_BROKER_URL)
+CELERY_BEAT_SCHEDULE = {
+    'monitor-blood-expiry-hourly': {
+        'task': 'lifelink.monitor_blood_expiry',
+        'schedule': 3600.0,
+    },
+    'cleanup-expired-reservations-30m': {
+        'task': 'lifelink.cleanup_expired_reservations',
+        'schedule': 1800.0,
+    },
+    'send-appointment-reminders-hourly': {
+        'task': 'lifelink.send_appointment_reminders',
+        'schedule': 3600.0,
+    },
+    'check-critical-stock-alerts-2h': {
+        'task': 'lifelink.check_critical_stock_alerts',
+        'schedule': 7200.0,
+    },
+    'dispatch-ai-shortage-alerts-daily': {
+        'task': 'lifelink.dispatch_ai_shortage_alerts',
+        'schedule': 86400.0,
+    },
+}
+
+LOG_DIR = Path(os.getenv('LIFELINK_LOG_DIR', str(BASE_DIR / 'logs')))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+LIFELINK_LOG_LEVEL = os.getenv('LIFELINK_LOG_LEVEL', 'INFO').strip().upper() or 'INFO'
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'structured': {
+            'format': '%(asctime)s [%(levelname)s] %(name)s (pid=%(process)d): %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'structured',
+        },
+        'app_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'lifelink_app.log'),
+            'maxBytes': 5 * 1024 * 1024,
+            'backupCount': 5,
+            'formatter': 'structured',
+            'encoding': 'utf-8',
+        },
+        'error_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'level': 'ERROR',
+            'filename': str(LOG_DIR / 'lifelink_error.log'),
+            'maxBytes': 5 * 1024 * 1024,
+            'backupCount': 5,
+            'formatter': 'structured',
+            'encoding': 'utf-8',
+        },
+        'security_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'lifelink_security.log'),
+            'maxBytes': 5 * 1024 * 1024,
+            'backupCount': 5,
+            'formatter': 'structured',
+            'encoding': 'utf-8',
+        },
+        'celery_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'lifelink_celery.log'),
+            'maxBytes': 5 * 1024 * 1024,
+            'backupCount': 5,
+            'formatter': 'structured',
+            'encoding': 'utf-8',
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console', 'app_file', 'error_file'],
+            'level': LIFELINK_LOG_LEVEL,
+            'propagate': False,
+        },
+        'django.security': {
+            'handlers': ['console', 'security_file', 'error_file'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'lifelink': {
+            'handlers': ['console', 'app_file', 'error_file'],
+            'level': LIFELINK_LOG_LEVEL,
+            'propagate': False,
+        },
+        'lifelink.security': {
+            'handlers': ['console', 'security_file', 'error_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'celery': {
+            'handlers': ['console', 'celery_file', 'error_file'],
+            'level': LIFELINK_LOG_LEVEL,
+            'propagate': False,
+        },
+    },
+}
 
 # Use an inexpensive hasher while running the test suite only.
 if 'test' in os.sys.argv:

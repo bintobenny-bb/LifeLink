@@ -1,0 +1,164 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unit {{ unit.unit_code }} | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="units" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Blood Unit {{ unit.unit_code }}</h1>
+                    <p>{{ unit.get_blood_group_display }} &middot; {{ unit.get_component_display }} &middot; Status: <strong>{{ unit.get_unit_status_display }}</strong></p>
+                </div>
+                <a href="{% url 'hospital_unit_list' %}" class="portal-secondary-btn">All Units</a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card" style="margin-bottom:24px;display:flex;gap:24px;flex-wrap:wrap;align-items:center;">
+                <div style="border:1px solid #e2e8f0;padding:10px;border-radius:12px;background:#fff;">
+                    {{ qr_svg|safe }}
+                </div>
+                <div style="flex:1;min-width:240px;">
+                    <h2 style="margin-bottom:8px;">Unit Metadata &amp; QR Tag</h2>
+                    <div class="portal-form-grid">
+                        <div><strong>Unit Code:</strong> <span class="mono-code">{{ unit.unit_code }}</span></div>
+                        <div><strong>Testing Status:</strong> {{ unit.get_testing_status_display }}</div>
+                        <div><strong>Collected:</strong> {{ unit.collected_date|date:"d M Y" }}</div>
+                        <div><strong>Expires:</strong> {{ unit.expiry_date|date:"d M Y" }}</div>
+                        <div><strong>Inventory Batch:</strong> {% if unit.inventory_batch %}{{ unit.inventory_batch.batch_number }}{% else %}Not Yet Stored{% endif %}</div>
+                        <div><strong>Allocated Request:</strong> {% if unit.allocated_request %}{{ unit.allocated_request.request_number }}{% else %}-{% endif %}</div>
+                    </div>
+                    <p style="margin-top:12px;">
+                        <a href="{% url 'public_unit_journey' unit.public_tracking_token %}" target="_blank" rel="noopener" class="portal-secondary-btn">
+                            <i class="fa-solid fa-qrcode"></i> Open Public De-Identified QR Timeline
+                        </a>
+                    </p>
+                </div>
+            </section>
+
+            {% if can_separate or can_test or can_store or can_discard %}
+            <section class="portal-card" style="margin-bottom:24px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Authorized Lifecycle Actions</h2>
+                        <p>Every transition appends an immutable audit event and keeps BloodInventory synchronized.</p>
+                    </div>
+                </div>
+
+                <div style="display:grid;gap:16px;">
+                    {% if can_separate %}
+                    <form method="POST" action="{% url 'hospital_unit_action' unit.id %}" style="padding:14px;border:1px solid #e2e8f0;border-radius:10px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="separate">
+                        <strong>Whole Blood Component Separation</strong>
+                        <div style="display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;">
+                            <label><input type="checkbox" name="target_components" value="RED_CELLS" checked> Red Blood Cells</label>
+                            <label><input type="checkbox" name="target_components" value="PLASMA" checked> Plasma</label>
+                            <label><input type="checkbox" name="target_components" value="PLATELETS"> Platelets</label>
+                            <label><input type="checkbox" name="target_components" value="CRYOPRECIPITATE"> Cryoprecipitate</label>
+                        </div>
+                        <button type="submit" class="portal-primary-btn">Separate Components</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_test %}
+                    <form method="POST" action="{% url 'hospital_unit_action' unit.id %}" style="padding:14px;border:1px solid #e2e8f0;border-radius:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="test">
+                        <strong>Lab Screening:</strong>
+                        <select name="testing_status" style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                            <option value="CLEARED">Testing Cleared</option>
+                            <option value="REACTIVE">Reactive</option>
+                        </select>
+                        <input type="text" name="notes" placeholder="Optional lab notes..." style="flex:1;min-width:180px;padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        <button type="submit" class="hospital-success-btn">Record Screening</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_store %}
+                    <form method="POST" action="{% url 'hospital_unit_action' unit.id %}" style="padding:14px;border:1px solid #e2e8f0;border-radius:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="store">
+                        <strong>Store in Authoritative Inventory:</strong>
+                        <select name="inventory_batch_id" style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                            <option value="">Create Dedicated Unit Batch (UNT-{{ unit.unit_code }})</option>
+                            {% for batch in matching_batches %}
+                            <option value="{{ batch.id }}">{{ batch.batch_number }} ({{ batch.units_available }}u, exp {{ batch.expiry_date|date:"d M Y" }})</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="portal-primary-btn">Store in Stock (+1u)</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_discard %}
+                    <form method="POST" action="{% url 'hospital_unit_action' unit.id %}" style="padding:14px;border:1px solid #fecaca;border-radius:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="discard">
+                        <strong>Discard Unit:</strong>
+                        <input type="text" name="reason" required placeholder="Mandatory disposal reason..." style="flex:1;min-width:200px;padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        <button type="submit" class="portal-danger-btn">Discard Unit</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Immutable Unit Event Ledger</h2>
+                        <p>Chronological audit log for {{ unit.unit_code }}</p>
+                    </div>
+                </div>
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Event</th>
+                                <th>Transition</th>
+                                <th>Hospital</th>
+                                <th>Actor</th>
+                                <th>Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ev in unit.events.all %}
+                            <tr>
+                                <td>{{ ev.created_at|date:"d M Y, H:i:s" }}</td>
+                                <td><span class="pill-badge blue">{{ ev.get_event_type_display }}</span></td>
+                                <td>{{ ev.from_status|default:"-" }} &rarr; {{ ev.to_status }}</td>
+                                <td>{{ ev.hospital.hospital_name }}</td>
+                                <td>{{ ev.actor.username|default:"System" }}</td>
+                                <td>{{ ev.notes|default:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

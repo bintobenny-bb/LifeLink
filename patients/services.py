@@ -4,7 +4,7 @@ from collections import defaultdict
 from django.db.models import Q, Sum
 
 from hospitals.models import HospitalProfile
-from inventory.models import BloodInventory
+from inventory.models import FREE_UNITS_EXPRESSION, BloodInventory
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
@@ -28,6 +28,16 @@ def haversine_km(lat1, lon1, lat2, lon2):
     return round(6371.0 * c, 1)
 
 
+def estimate_route_distance_and_eta(lat1, lon1, lat2, lon2):
+    """Estimate road route distance (km) and driving ETA (minutes) from coordinates."""
+    straight_km = haversine_km(lat1, lon1, lat2, lon2)
+    if straight_km is None:
+        return None, None
+    route_km = round(straight_km * 1.25, 1)
+    eta_minutes = max(1, int(round((route_km / 35.0) * 60.0)))
+    return route_km, eta_minutes
+
+
 def discover_hospitals_with_inventory(
     *,
     blood_group="",
@@ -45,7 +55,7 @@ def discover_hospitals_with_inventory(
 
     grouped_stock = (
         available_stock.values("hospital_id", "blood_group", "component")
-        .annotate(units=Sum("units_available"))
+        .annotate(units=Sum(FREE_UNITS_EXPRESSION))
         .order_by("blood_group", "component")
     )
 
@@ -106,6 +116,18 @@ def discover_hospitals_with_inventory(
             hospital.latitude,
             hospital.longitude,
         )
+        route_km, eta_minutes = estimate_route_distance_and_eta(
+            origin_lat,
+            origin_lng,
+            hospital.latitude,
+            hospital.longitude,
+        )
+        stock_by_group = {}
+        if stock:
+            for item in stock["items"]:
+                bg = item["blood_group"]
+                stock_by_group[bg] = stock_by_group.get(bg, 0) + item["units"]
+
         results.append({
             "id": hospital.id,
             "hospital_name": hospital.hospital_name,
@@ -125,7 +147,10 @@ def discover_hospitals_with_inventory(
             if hospital.longitude is not None
             else None,
             "distance_km": distance_km,
+            "route_km": route_km,
+            "eta_minutes": eta_minutes,
             "total_units": stock["total_units"] if stock else 0,
+            "stock_by_group": stock_by_group,
             "available_blood_groups": sorted(stock["blood_groups"])
             if stock
             else [],
@@ -137,8 +162,8 @@ def discover_hospitals_with_inventory(
 
     results.sort(
         key=lambda item: (
-            item["distance_km"] is None,
-            item["distance_km"] if item["distance_km"] is not None else 0.0,
+            item["route_km"] is None,
+            item["route_km"] if item["route_km"] is not None else 0.0,
             -item["total_units"],
             item["hospital_name"].lower(),
         )

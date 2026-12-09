@@ -8,6 +8,7 @@ from django.utils import timezone
 from hospitals.models import HospitalProfile
 from inventory.compatibility import get_compatible_donor_blood_groups
 from inventory.models import BloodInventory
+from notifications.channels import dispatch_emergency_donor_channels
 from notifications.models import Notification
 from notifications.services import create_notification
 from patients.services import haversine_km
@@ -313,7 +314,7 @@ def send_donor_emergency_alert(
             related_request=blood_request,
             send_email=bool(donor.contact_consent),
         )
-        return DonorAlert.objects.create(
+        alert = DonorAlert.objects.create(
             hospital=hospital,
             donor=donor,
             blood_request=blood_request,
@@ -322,6 +323,12 @@ def send_donor_emergency_alert(
             message=cleaned_message,
             response_status=DonorAlert.ResponseStatus.PENDING,
         )
+        transaction.on_commit(
+            lambda d=donor, m=cleaned_message: dispatch_emergency_donor_channels(
+                donor=d, message=m
+            )
+        )
+        return alert
 
 
 def respond_to_donor_alert(

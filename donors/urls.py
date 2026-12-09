@@ -71,4 +71,19 @@ urlpatterns = [
         views.donor_alert_respond,
         name="donor_alert_respond",
     ),
+    path(
+        "wallet/",
+        views.donor_wallet,
+        name="donor_wallet",
+    ),
+    path(
+        "family-links/request/",
+        views.donor_family_link_request,
+        name="donor_family_link_request",
+    ),
+    path(
+        "family-links/<int:link_id>/revoke/",
+        views.donor_family_link_revoke,
+        name="donor_family_link_revoke",
+    ),
 ]

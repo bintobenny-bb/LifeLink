@@ -196,6 +196,44 @@
                     {% endif %}
                 </article>
             </section>
+
+            {% if allocated_units %}
+            <section class="portal-card" style="margin-top:20px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Allocated Blood Unit Journey Timeline</h2>
+                        <p>De-identified traceability of blood units assigned to your request</p>
+                    </div>
+                </div>
+
+                {% for unit in allocated_units %}
+                <div style="border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:14px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                        <div>
+                            <strong class="mono-code">{{ unit.unit_code }}</strong>
+                            <span>&middot; {{ unit.get_blood_group_display }} {{ unit.get_component_display }}</span>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <span class="pill-badge {% if unit.unit_status == 'TRANSFUSED' %}green{% else %}blue{% endif %}">
+                                {{ unit.get_unit_status_display }}
+                            </span>
+                            <a href="{% url 'public_unit_journey' unit.public_tracking_token %}" target="_blank" rel="noopener" class="portal-secondary-btn">
+                                Public QR Timeline
+                            </a>
+                        </div>
+                    </div>
+                    <ul style="margin:0;padding-left:18px;font-size:13px;color:#475569;">
+                        {% for ev in unit.events.all %}
+                        <li style="margin-bottom:4px;">
+                            <strong>{{ ev.get_event_type_display }}</strong> at {{ ev.hospital.hospital_name }}
+                            ({{ ev.created_at|date:"d M Y, H:i" }})
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endfor %}
+            </section>
+            {% endif %}
         </main>
     </div>
 

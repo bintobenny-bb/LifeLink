@@ -9,19 +9,43 @@ from accounts.models import User
 from hospitals.models import HospitalProfile
 from inventory.models import BloodInventory
 from datetime import date, timedelta
+from io import StringIO
 
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
-from hospitals.models import HospitalProfile
+from donors.models import DonationRecord, DonorProfile
+from hospitals.models import HospitalProfile, HospitalStaffMembership
 from inventory.compatibility import is_component_blood_compatible
+from inventory.clinical_quality import (
+    ClinicalQualityError,
+    record_tti_screening,
+    record_wastage_disposal,
+    run_hospital_stock_reconciliation,
+    witness_wastage_disposal,
+)
 from inventory.models import (
     BloodInventory,
     BloodStockTransfer,
+    BloodUnit,
     InventoryAllocation,
     StockAdjustmentLog,
+    TTIScreeningPanel,
+    UnitEvent,
+    WastageRecord,
+)
+from inventory.transfers import process_stock_transfer, request_stock_transfer
+from inventory.unit_tracker import (
+    UnitTrackingError,
+    create_units_from_verified_donation,
+    discard_blood_unit,
+    record_unit_testing,
+    separate_blood_unit,
+    store_cleared_unit,
 )
 from inventory.services import (
     AllocationError,
@@ -33,6 +57,7 @@ from notifications.models import Notification
 from patients.models import PatientProfile
 from requests_app.models import BloodRequest
 from ai_assistant.services.inventory_service import get_available_inventory
+from patients.services import discover_hospitals_with_inventory
 
 
 class AvailableInventoryTests(TestCase):
@@ -1315,3 +1340,683 @@ class FinalAuditInventorySafetyTests(TestCase):
             )
         batch.refresh_from_db()
         self.assertEqual(batch.units_available, 1)
+
+    def test_unreserved_stock_reported_consistently_across_discovery_ai_hospital_and_admin(self):
+        batch = BloodInventory.objects.create(
+            hospital=self.hospital,
+            blood_group="O+",
+            component=BloodInventory.Component.RED_CELLS,
+            batch_number="AUD-RES-VIS-1",
+            units_available=6,
+            collection_date=self.today - timedelta(days=1),
+            expiry_date=self.today + timedelta(days=14),
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+            inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
+        )
+        req = self._create_request(self.patient_1, self.patient_user_1, units=4)
+        reserve_inventory_for_request(
+            hospital=self.hospital,
+            request_id=req.id,
+            user=self.hospital_user,
+            batch_quantities={batch.id: 4},
+        )
+
+        # Patient discovery must show 2 net unreserved units (not 6)
+        discovered = discover_hospitals_with_inventory(blood_group="O+")
+        self.assertEqual(len(discovered), 1)
+        self.assertEqual(discovered[0]["total_units"], 2)
+
+        # Expired and quarantined batches must never inflate availability
+        BloodInventory.objects.create(
+            hospital=self.hospital,
+            blood_group="O+",
+            component=BloodInventory.Component.RED_CELLS,
+            batch_number="AUD-RES-VIS-EXPIRED",
+            units_available=5,
+            collection_date=self.today - timedelta(days=40),
+            expiry_date=self.today - timedelta(days=1),
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+            inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
+        )
+        BloodInventory.objects.create(
+            hospital=self.hospital,
+            blood_group="O+",
+            component=BloodInventory.Component.RED_CELLS,
+            batch_number="AUD-RES-VIS-QUARANTINED",
+            units_available=5,
+            collection_date=self.today - timedelta(days=1),
+            expiry_date=self.today + timedelta(days=14),
+            testing_status=BloodInventory.TestingStatus.PENDING,
+            inventory_status=BloodInventory.InventoryStatus.QUARANTINED,
+        )
+
+        # Gemini AI inventory service must report 2 net unreserved units
+        ai_stock = get_available_inventory()
+        self.assertEqual(len(ai_stock), 1)
+        self.assertEqual(ai_stock[0]["units_available"], 2)
+
+        # Hospital portal & dashboard KPI show 2 net available units
+        self.client.force_login(self.hospital_user)
+        hosp_inv_resp = self.client.get(reverse("hospital_inventory_list"))
+        self.assertEqual(hosp_inv_resp.context["available_units"], 2)
+        hosp_dash_resp = self.client.get(reverse("hospital_dashboard"))
+        self.assertEqual(hosp_dash_resp.context["available_units"], 2)
+        self.assertEqual(hosp_dash_resp.context["low_stock_alerts"][0]["units"], 2)
+
+        # Admin dashboards, reports and request detail show 2 net available units
+        admin = User.objects.create_superuser(
+            username="p11-stock-admin",
+            email="p11-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_login(admin)
+        admin_inv_resp = self.client.get(reverse("inventory_management"))
+        self.assertEqual(admin_inv_resp.context["available_units"], 2)
+        admin_dash_resp = self.client.get(reverse("admin_dashboard"))
+        self.assertEqual(admin_dash_resp.context["available_units"], 2)
+        reports_resp = self.client.get(reverse("reports_analytics"))
+        self.assertEqual(reports_resp.context["available_units"], 2)
+        request_resp = self.client.get(reverse("request_detail", args=[req.id]))
+        self.assertEqual(request_resp.context["matching_available_units"], 2)
+
+    def test_scheduled_maintenance_commands_expiry_cleanup_and_critical_stock(self):
+        admin = User.objects.create_superuser(
+            username="p11-cmd-admin",
+            email="p11-cmd@example.com",
+            password="test-password",
+        )
+        expiring_batch = BloodInventory.objects.create(
+            hospital=self.hospital,
+            blood_group="A+",
+            component=BloodInventory.Component.RED_CELLS,
+            batch_number="P11-EXP-1",
+            units_available=2,
+            collection_date=self.today - timedelta(days=20),
+            expiry_date=self.today + timedelta(days=3),
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+            inventory_status=BloodInventory.InventoryStatus.AVAILABLE,
+        )
+
+        # 1. Monitor blood expiry sends once and deduplicates repeat run
+        out_exp1 = StringIO()
+        call_command("monitor_blood_expiry", days=7, stdout=out_exp1)
+        self.assertIn("1 hospital(s) flagged", out_exp1.getvalue())
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.hospital_user,
+                notification_type=Notification.NotificationType.INVENTORY_ALERT,
+                title__startswith="Blood Expiry Monitor",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=admin,
+                notification_type=Notification.NotificationType.INVENTORY_ALERT,
+                title__startswith="Platform Expiry Sweep",
+            ).exists()
+        )
+
+        out_exp2 = StringIO()
+        call_command("monitor_blood_expiry", days=7, stdout=out_exp2)
+        self.assertIn("0 alert(s) sent", out_exp2.getvalue())
+
+        # 2. Cleanup expired reservations releases expired locks
+        req = self._create_request(self.patient_1, self.patient_user_1, units=1)
+        # Compatible request group A+ matches expiring_batch (A+ Red Cells)
+        req.blood_group = "A+"
+        req.save(update_fields=["blood_group", "updated_at"])
+        alloc = reserve_inventory_for_request(
+            hospital=self.hospital,
+            request_id=req.id,
+            user=self.hospital_user,
+            batch_quantities={expiring_batch.id: 1},
+        )[0]
+        InventoryAllocation.objects.filter(pk=alloc.id).update(
+            reserved_until=timezone.now() - timedelta(hours=1)
+        )
+
+        out_clean = StringIO()
+        call_command("cleanup_expired_reservations", stdout=out_clean)
+        self.assertIn("1 expired reservation(s) released", out_clean.getvalue())
+        expiring_batch.refresh_from_db()
+        self.assertEqual(expiring_batch.units_reserved, 0)
+
+        # 3. Critical stock alert management command runs cleanly
+        out_crit = StringIO()
+        call_command("check_critical_stock_alerts", stdout=out_crit)
+        self.assertIn("Critical stock check completed", out_crit.getvalue())
+
+
+class PhaseThirteenBloodUnitJourneyTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.hosp_a_user = User.objects.create_user(
+            username="p13-hosp-a",
+            email="p13-hosp-a@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        self.hosp_a = HospitalProfile.objects.create(
+            user=self.hosp_a_user,
+            hospital_name="Unit Alpha Medical",
+            registration_number="P13-HOSP-A",
+            hospital_type=HospitalProfile.HospitalType.GOVERNMENT,
+            contact_person="Dr. Unit Alpha",
+            contact_email="p13-a@example.com",
+            contact_phone="9876541001",
+            address="1 Unit Way",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+        self.hosp_b_user = User.objects.create_user(
+            username="p13-hosp-b",
+            email="p13-hosp-b@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        self.hosp_b = HospitalProfile.objects.create(
+            user=self.hosp_b_user,
+            hospital_name="Unit Beta Medical",
+            registration_number="P13-HOSP-B",
+            hospital_type=HospitalProfile.HospitalType.PRIVATE,
+            contact_person="Dr. Unit Beta",
+            contact_email="p13-b@example.com",
+            contact_phone="9876541002",
+            address="2 Unit Way",
+            city="Thrissur",
+            district="Thrissur",
+            state="Kerala",
+            postal_code="680001",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+        self.donor_user = User.objects.create_user(
+            username="p13-secret-donor",
+            first_name="ConfidentialDonorName",
+            email="p13-donor@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.donor = DonorProfile.objects.create(
+            user=self.donor_user,
+            date_of_birth=date(1993, 6, 15),
+            gender=DonorProfile.Gender.MALE,
+            blood_group="O-",
+            address="Secret Donor Address 77",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            is_available=True,
+        )
+        self.patient_user = User.objects.create_user(
+            username="p13-secret-patient",
+            first_name="ConfidentialPatientName",
+            email="p13-patient@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.patient = PatientProfile.objects.create(
+            user=self.patient_user,
+            date_of_birth=date(1988, 2, 10),
+            gender=PatientProfile.Gender.FEMALE,
+            address="Secret Patient Ward 9",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            emergency_contact_name="Emergency Relative",
+            emergency_contact_phone="9876541009",
+        )
+        self.donation = DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hosp_a,
+            donation_date=self.today,
+            donation_type=DonationRecord.DonationType.WHOLE_BLOOD,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+
+    def test_unit_creation_component_separation_testing_immutability_and_stock_sync(self):
+        self.client.force_login(self.hosp_a_user)
+        # Generate parent Whole Blood unit from verified donation
+        resp = self.client.post(
+            reverse("hospital_unit_create_from_donation", args=[self.donation.id])
+        )
+        parent = BloodUnit.objects.get(donation_record=self.donation)
+        self.assertRedirects(
+            resp, reverse("hospital_unit_detail", args=[parent.id])
+        )
+        self.assertEqual(parent.unit_status, BloodUnit.UnitStatus.COLLECTED)
+        self.assertEqual(parent.events.count(), 1)
+
+        # Duplicate unit creation from same donation rejected
+        with self.assertRaises(UnitTrackingError):
+            create_units_from_verified_donation(
+                hospital=self.hosp_a,
+                donation_record_id=self.donation.id,
+                actor=self.hosp_a_user,
+            )
+
+        # Invalid transition: cannot store COLLECTED unit before testing
+        with self.assertRaises(UnitTrackingError):
+            store_cleared_unit(
+                hospital=self.hosp_a, unit_id=parent.id, actor=self.hosp_a_user
+            )
+
+        # Whole Blood component separation -> RBC + Plasma + Platelets
+        sep_resp = self.client.post(
+            reverse("hospital_unit_action", args=[parent.id]),
+            {
+                "action": "separate",
+                "target_components": [
+                    BloodInventory.Component.RED_CELLS,
+                    BloodInventory.Component.PLASMA,
+                    BloodInventory.Component.PLATELETS,
+                ],
+            },
+        )
+        self.assertRedirects(
+            sep_resp, reverse("hospital_unit_detail", args=[parent.id])
+        )
+        parent.refresh_from_db()
+        self.assertEqual(parent.unit_status, BloodUnit.UnitStatus.SEPARATED)
+        children = list(parent.separated_components.order_by("id"))
+        self.assertEqual(len(children), 3)
+
+        # Cannot separate a terminal SEPARATED unit again
+        with self.assertRaises(UnitTrackingError):
+            separate_blood_unit(
+                hospital=self.hosp_a,
+                unit_id=parent.id,
+                actor=self.hosp_a_user,
+                target_components=[BloodInventory.Component.RED_CELLS],
+            )
+
+        # UnitEvent immutability enforced on save() and delete()
+        first_event = parent.events.first()
+        first_event.notes = "Tampered note"
+        with self.assertRaises(ValidationError):
+            first_event.save()
+        with self.assertRaises(ValidationError):
+            first_event.delete()
+
+        # Issue Officer CANNOT perform lab testing (403)
+        issue_user = User.objects.create_user(
+            username="p13-issue-only",
+            email="p13-issue@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        HospitalStaffMembership.objects.create(
+            user=issue_user,
+            hospital=self.hosp_a,
+            staff_role=HospitalStaffMembership.StaffRole.ISSUE_OFFICER,
+            created_by=self.hosp_a_user,
+        )
+        rbc_unit, plasma_unit, plt_unit = children
+        self.client.force_login(issue_user)
+        self.assertEqual(
+            self.client.post(
+                reverse("hospital_unit_action", args=[rbc_unit.id]),
+                {"action": "test", "testing_status": BloodInventory.TestingStatus.CLEARED},
+            ).status_code,
+            403,
+        )
+
+        # Reactive unit cannot be stored in available BloodInventory
+        self.client.force_login(self.hosp_a_user)
+        record_unit_testing(
+            hospital=self.hosp_a,
+            unit_id=plt_unit.id,
+            actor=self.hosp_a_user,
+            testing_status=BloodInventory.TestingStatus.REACTIVE,
+        )
+        with self.assertRaises(UnitTrackingError):
+            store_cleared_unit(
+                hospital=self.hosp_a, unit_id=plt_unit.id, actor=self.hosp_a_user
+            )
+
+        # Cleared RBC & Plasma units store cleanly and sync authoritative BloodInventory
+        record_unit_testing(
+            hospital=self.hosp_a,
+            unit_id=rbc_unit.id,
+            actor=self.hosp_a_user,
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+        )
+        store_cleared_unit(
+            hospital=self.hosp_a, unit_id=rbc_unit.id, actor=self.hosp_a_user
+        )
+        rbc_unit.refresh_from_db()
+        self.assertEqual(rbc_unit.unit_status, BloodUnit.UnitStatus.STORED)
+        self.assertEqual(rbc_unit.inventory_batch.units_available, 1)
+
+        # Discard Plasma unit safely
+        discard_blood_unit(
+            hospital=self.hosp_a,
+            unit_id=plasma_unit.id,
+            actor=self.hosp_a_user,
+            reason="Lipemic plasma discarded per QA",
+        )
+        plasma_unit.refresh_from_db()
+        self.assertEqual(plasma_unit.unit_status, BloodUnit.UnitStatus.DISCARDED)
+
+    def test_allocation_transfer_transfusion_donor_thanks_and_privacy_preserving_qr(self):
+        parent = create_units_from_verified_donation(
+            hospital=self.hosp_a,
+            donation_record_id=self.donation.id,
+            actor=self.hosp_a_user,
+        )[0]
+        _, children = separate_blood_unit(
+            hospital=self.hosp_a,
+            unit_id=parent.id,
+            actor=self.hosp_a_user,
+            target_components=[
+                BloodInventory.Component.RED_CELLS,
+                BloodInventory.Component.PLASMA,
+            ],
+        )
+        rbc_unit, plasma_unit = children
+        for u in (rbc_unit, plasma_unit):
+            record_unit_testing(
+                hospital=self.hosp_a,
+                unit_id=u.id,
+                actor=self.hosp_a_user,
+                testing_status=BloodInventory.TestingStatus.CLEARED,
+            )
+            store_cleared_unit(
+                hospital=self.hosp_a, unit_id=u.id, actor=self.hosp_a_user
+            )
+        rbc_unit.refresh_from_db()
+        plasma_unit.refresh_from_db()
+
+        # 1. Transfer Plasma unit from Hospital A -> Hospital B
+        transfer = request_stock_transfer(
+            destination_hospital=self.hosp_b,
+            source_batch_id=plasma_unit.inventory_batch_id,
+            units_requested=1,
+            requested_by=self.hosp_b_user,
+            notes="Need O- plasma",
+        )
+        process_stock_transfer(
+            transfer_id=transfer.id,
+            source_hospital=self.hosp_a,
+            actor=self.hosp_a_user,
+            action="APPROVE",
+        )
+        plasma_unit.refresh_from_db()
+        self.assertEqual(plasma_unit.current_hospital, self.hosp_b)
+        self.assertEqual(plasma_unit.unit_status, BloodUnit.UnitStatus.STORED)
+        self.assertTrue(
+            plasma_unit.events.filter(event_type=UnitEvent.EventType.IN_TRANSIT).exists()
+        )
+
+        # 2. Allocate & issue RBC unit to patient request -> Transfused + donor thank-you notification
+        blood_req = BloodRequest.objects.create(
+            patient=self.patient,
+            requested_by=self.patient_user,
+            blood_group="O-",
+            component=BloodRequest.Component.RED_CELLS,
+            units_required=1,
+            required_by=timezone.now() + timedelta(days=2),
+            priority=BloodRequest.Priority.URGENT,
+            reason="Clinical anemia support",
+            requesting_hospital=self.hosp_a,
+            status=BloodRequest.RequestStatus.APPROVED,
+        )
+        alloc = reserve_inventory_for_request(
+            hospital=self.hosp_a,
+            request_id=blood_req.id,
+            user=self.hosp_a_user,
+            batch_quantities={rbc_unit.inventory_batch_id: 1},
+        )[0]
+        rbc_unit.refresh_from_db()
+        self.assertEqual(rbc_unit.unit_status, BloodUnit.UnitStatus.ALLOCATED)
+        self.assertEqual(rbc_unit.allocated_request, blood_req)
+
+        issue_allocated_stock(
+            hospital=self.hosp_a,
+            request_id=blood_req.id,
+            allocation_id=alloc.id,
+            user=self.hosp_a_user,
+            units_to_issue=1,
+            crossmatch_verified=True,
+        )
+        rbc_unit.refresh_from_db()
+        self.assertEqual(rbc_unit.unit_status, BloodUnit.UnitStatus.TRANSFUSED)
+        self.assertEqual(rbc_unit.inventory_batch.units_available, 0)
+
+        # Donor receives thank-you notification strictly WITHOUT patient identity
+        thanks = Notification.objects.filter(
+            recipient=self.donor_user,
+            title__contains=rbc_unit.unit_code,
+        ).first()
+        self.assertIsNotNone(thanks)
+        self.assertNotIn("ConfidentialPatientName", thanks.message)
+
+        # Patient request detail displays allocated unit timeline WITHOUT donor identity
+        self.client.force_login(self.patient_user)
+        pat_detail = self.client.get(
+            reverse("patient_request_detail", args=[blood_req.id])
+        )
+        self.assertEqual(pat_detail.status_code, 200)
+        self.assertContains(pat_detail, rbc_unit.unit_code)
+        self.assertNotContains(pat_detail, "ConfidentialDonorName")
+        self.assertNotContains(pat_detail, "p13-secret-donor")
+
+        # Public QR tracking URL works anonymously and reveals ZERO donor or patient PII
+        self.client.logout()
+        public_resp = self.client.get(
+            reverse("public_unit_journey", args=[rbc_unit.public_tracking_token])
+        )
+        self.assertEqual(public_resp.status_code, 200)
+        self.assertContains(public_resp, rbc_unit.unit_code)
+        self.assertContains(public_resp, "Transfused")
+        self.assertNotContains(public_resp, "ConfidentialDonorName")
+        self.assertNotContains(public_resp, "ConfidentialPatientName")
+        self.assertNotContains(public_resp, "Clinical anemia support")
+
+
+class PhaseFourteenClinicalQualityTests(TestCase):
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.hosp_user = User.objects.create_user(
+            username="p14-hosp",
+            email="p14-hosp@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        self.hospital = HospitalProfile.objects.create(
+            user=self.hosp_user,
+            hospital_name="Quality Care Blood Center",
+            registration_number="P14-HOSP-01",
+            hospital_type=HospitalProfile.HospitalType.GOVERNMENT,
+            contact_person="Dr. Quality",
+            contact_email="quality@example.com",
+            contact_phone="9876542001",
+            address="10 Quality Rd",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            verification_status=HospitalProfile.VerificationStatus.VERIFIED,
+        )
+        self.lab_tech = User.objects.create_user(
+            username="p14-lab",
+            email="p14-lab@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        HospitalStaffMembership.objects.create(
+            user=self.lab_tech,
+            hospital=self.hospital,
+            staff_role=HospitalStaffMembership.StaffRole.LAB_TECHNICIAN,
+            created_by=self.hosp_user,
+        )
+        self.mo_user = User.objects.create_user(
+            username="p14-mo",
+            email="p14-mo@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        HospitalStaffMembership.objects.create(
+            user=self.mo_user,
+            hospital=self.hospital,
+            staff_role=HospitalStaffMembership.StaffRole.MEDICAL_OFFICER,
+            created_by=self.hosp_user,
+        )
+        self.issue_user = User.objects.create_user(
+            username="p14-issue",
+            email="p14-issue@example.com",
+            password="test-password",
+            role=User.Role.HOSPITAL,
+        )
+        HospitalStaffMembership.objects.create(
+            user=self.issue_user,
+            hospital=self.hospital,
+            staff_role=HospitalStaffMembership.StaffRole.ISSUE_OFFICER,
+            created_by=self.hosp_user,
+        )
+        self.donor_user = User.objects.create_user(
+            username="p14-donor",
+            email="p14-donor@example.com",
+            password="test-password",
+            role=User.Role.INDIVIDUAL,
+        )
+        self.donor = DonorProfile.objects.create(
+            user=self.donor_user,
+            date_of_birth=date(1992, 9, 12),
+            gender=DonorProfile.Gender.FEMALE,
+            blood_group="A+",
+            address="5 Quality St",
+            city="Kochi",
+            district="Ernakulam",
+            state="Kerala",
+            postal_code="682001",
+            is_available=True,
+        )
+        self.donation = DonationRecord.objects.create(
+            donor=self.donor,
+            hospital=self.hospital,
+            donation_date=self.today,
+            donation_type=DonationRecord.DonationType.RED_CELLS,
+            units_donated=1,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+        )
+
+    def test_tti_5_marker_screening_auto_quarantine_and_access_control(self):
+        unit = create_units_from_verified_donation(
+            hospital=self.hospital,
+            donation_record_id=self.donation.id,
+            actor=self.lab_tech,
+        )[0]
+
+        # Issue Officer CANNOT access TTI quality console or submit screening (403)
+        self.client.force_login(self.issue_user)
+        self.assertEqual(
+            self.client.get(reverse("hospital_clinical_quality")).status_code, 403
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("hospital_unit_tti_screen", args=[unit.id]),
+                {"assay_method": "ELISA", "reagent_lot_number": "LOT-1"},
+            ).status_code,
+            403,
+        )
+
+        # Lab Tech records reactive HCV marker -> unit flagged REACTIVE and cannot store
+        self.client.force_login(self.lab_tech)
+        resp = self.client.post(
+            reverse("hospital_unit_tti_screen", args=[unit.id]),
+            {
+                "assay_method": TTIScreeningPanel.AssayMethod.ELISA,
+                "reagent_lot_number": "LOT-ELISA-2026A",
+                "hiv_result": TTIScreeningPanel.MarkerResult.NON_REACTIVE,
+                "hbsag_result": TTIScreeningPanel.MarkerResult.NON_REACTIVE,
+                "hcv_result": TTIScreeningPanel.MarkerResult.REACTIVE,
+                "syphilis_result": TTIScreeningPanel.MarkerResult.NON_REACTIVE,
+                "malaria_result": TTIScreeningPanel.MarkerResult.NON_REACTIVE,
+            },
+        )
+        self.assertRedirects(resp, reverse("hospital_clinical_quality"))
+        unit.refresh_from_db()
+        self.assertEqual(unit.testing_status, BloodInventory.TestingStatus.REACTIVE)
+        self.assertEqual(unit.tti_panels.count(), 1)
+        with self.assertRaises(UnitTrackingError):
+            store_cleared_unit(
+                hospital=self.hospital, unit_id=unit.id, actor=self.lab_tech
+            )
+
+    def test_structured_wastage_dual_witness_reconciliation_and_nbtc_csv(self):
+        unit_ok = BloodUnit.objects.create(
+            blood_group="A+",
+            component=BloodInventory.Component.RED_CELLS,
+            collected_date=self.today,
+            expiry_date=self.today + timedelta(days=5),
+            testing_status=BloodInventory.TestingStatus.CLEARED,
+            unit_status=BloodUnit.UnitStatus.TESTED,
+            current_hospital=self.hospital,
+        )
+        store_cleared_unit(
+            hospital=self.hospital, unit_id=unit_ok.id, actor=self.lab_tech
+        )
+
+        unit_bad = BloodUnit.objects.create(
+            blood_group="B+",
+            component=BloodInventory.Component.PLASMA,
+            collected_date=self.today,
+            expiry_date=self.today + timedelta(days=20),
+            testing_status=BloodInventory.TestingStatus.REACTIVE,
+            unit_status=BloodUnit.UnitStatus.TESTED,
+            current_hospital=self.hospital,
+        )
+
+        # Lab Tech records structured wastage for reactive unit
+        self.client.force_login(self.lab_tech)
+        self.client.post(
+            reverse("hospital_wastage_record"),
+            {
+                "unit_id": unit_bad.id,
+                "reason": WastageRecord.WastageReason.SEROREACTIVE_TTI,
+                "notes": "Autoclaved biohazard disposal",
+            },
+        )
+        w_rec = WastageRecord.objects.get(blood_unit=unit_bad)
+        self.assertFalse(w_rec.disposal_verified)
+
+        # Lab Tech cannot witness their own disposal
+        with self.assertRaises(ClinicalQualityError):
+            witness_wastage_disposal(
+                hospital=self.hospital, wastage_id=w_rec.id, witness=self.lab_tech
+            )
+
+        # Medical Officer completes second-person witness verification
+        self.client.force_login(self.mo_user)
+        wit_resp = self.client.post(
+            reverse("hospital_wastage_witness", args=[w_rec.id])
+        )
+        self.assertRedirects(wit_resp, reverse("hospital_clinical_quality"))
+        w_rec.refresh_from_db()
+        self.assertTrue(w_rec.disposal_verified)
+        self.assertEqual(w_rec.witnessed_by, self.mo_user)
+
+        # Reconciliation detects missing unit gap & 7-day expiry warning
+        unit_ok.refresh_from_db()
+        BloodInventory.objects.filter(pk=unit_ok.inventory_batch_id).update(
+            units_available=3
+        )
+        recon = run_hospital_stock_reconciliation(self.hospital)
+        self.assertEqual(len(recon["missing_units"]), 1)
+        self.assertEqual(recon["missing_units"][0]["gap"], 2)
+        self.assertEqual(len(recon["expiring_units"]), 1)
+
+        # NBTC Monthly Compliance CSV exports cleanly without donor PII
+        csv_resp = self.client.get(reverse("hospital_nbtc_monthly_csv"))
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertEqual(csv_resp["Content-Type"], "text/csv")
+        body = csv_resp.content.decode("utf-8")
+        self.assertIn("Verified Voluntary Donations", body)
+        self.assertIn("Total Wastage Units,1", body)
+        self.assertNotIn("p14-donor", body)

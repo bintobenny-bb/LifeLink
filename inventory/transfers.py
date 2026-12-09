@@ -3,7 +3,7 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
 from accounts.audit import record_audit_event
@@ -11,7 +11,13 @@ from accounts.models import AuditLog, User
 from hospitals.models import HospitalProfile
 from notifications.models import Notification
 from notifications.services import create_notification
-from .models import BloodInventory, BloodStockTransfer, StockAdjustmentLog
+from .models import (
+    FREE_UNITS_EXPRESSION,
+    BloodInventory,
+    BloodStockTransfer,
+    StockAdjustmentLog,
+)
+from .unit_tracker import sync_units_on_transfer
 
 
 class StockTransferError(Exception):
@@ -256,6 +262,15 @@ def process_stock_transfer(
                 "updated_at",
             ]
         )
+        sync_units_on_transfer(
+            source_batch=batch,
+            dest_batch=dest_batch,
+            qty=qty,
+            source_hospital=source_hospital,
+            dest_hospital=transfer.destination_hospital,
+            transfer=transfer,
+            actor=actor,
+        )
 
         create_notification(
             recipient=transfer.destination_hospital.user,
@@ -304,7 +319,7 @@ def evaluate_and_dispatch_critical_stock_alerts(*, hospital=None, send_admin_sum
     stock_rows = (
         BloodInventory.objects.available()
         .values("hospital_id", "blood_group")
-        .annotate(units=Sum(F("units_available") - F("units_reserved")))
+        .annotate(units=Sum(FREE_UNITS_EXPRESSION))
     )
     stock_map = {
         (row["hospital_id"], row["blood_group"]): row["units"] or 0

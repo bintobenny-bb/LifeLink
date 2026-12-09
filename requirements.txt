@@ -2,3 +2,11 @@ Django>=6.1,<6.2
 google-genai>=3.6,<4
 mysqlclient>=2.3,<3
 python-dotenv>=1.2,<2
+qrcode>=8.0,<9
+whitenoise>=6.8,<7
+waitress>=3.0,<4
+gunicorn>=23.0,<24; sys_platform != "win32"
+celery>=5.4,<6
+redis>=5.2,<6
+requests>=2.31,<3
+Pillow>=11.0,<14

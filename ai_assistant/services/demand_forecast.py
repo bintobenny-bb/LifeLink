@@ -2,12 +2,12 @@ from collections import defaultdict
 from datetime import timedelta
 import math
 
-from django.db.models import F, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
 from accounts.models import User
 from hospitals.models import HospitalProfile
-from inventory.models import BloodInventory
+from inventory.models import FREE_UNITS_EXPRESSION, BloodInventory
 from notifications.models import Notification
 from notifications.services import create_notification
 from requests_app.models import BloodRequest
@@ -230,14 +230,14 @@ def generate_blood_demand_insights(*, as_of_date=None):
     stock_by_group = {
         row["blood_group"]: row["units"] or 0
         for row in available_qs.values("blood_group").annotate(
-            units=Sum(F("units_available") - F("units_reserved"))
+            units=Sum(FREE_UNITS_EXPRESSION)
         )
     }
     expiring_by_group = {
         row["blood_group"]: row["units"] or 0
         for row in available_qs.filter(expiry_date__lte=soon_cutoff)
         .values("blood_group")
-        .annotate(units=Sum(F("units_available") - F("units_reserved")))
+        .annotate(units=Sum(FREE_UNITS_EXPRESSION))
     }
 
     blood_group_forecasts = []
@@ -356,7 +356,7 @@ def generate_blood_demand_insights(*, as_of_date=None):
     hospital_stock_map = {
         row["hospital_id"]: row["units"] or 0
         for row in available_qs.values("hospital_id").annotate(
-            units=Sum(F("units_available") - F("units_reserved"))
+            units=Sum(FREE_UNITS_EXPRESSION)
         )
     }
     verified_hospitals = list(

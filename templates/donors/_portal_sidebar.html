@@ -42,6 +42,12 @@
             <i class="fa-solid fa-medal"></i>
             <span>Recognition &amp; Badges</span>
         </a>
+        <a href="{% url 'donor_wallet' %}"
+            class="portal-link{% if active_nav == 'wallet' %} active{% endif %}"
+            {% if active_nav == 'wallet' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-wallet"></i>
+            <span>Recognition Wallet</span>
+        </a>
         <a href="{% url 'donor_camp_list' %}"
             class="portal-link{% if active_nav == 'camps' %} active{% endif %}"
             {% if active_nav == 'camps' %}aria-current="page"{% endif %}>
@@ -67,15 +73,24 @@
     </nav>
 
     <div class="portal-sidebar-bottom">
+        <form method="POST" action="{% url 'set_language' %}" style="margin-bottom:0.5rem; display:flex; gap:0.35rem; align-items:center;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <select name="language" onchange="this.form.submit()" aria-label="{{ ll_text.language_label|default:'Language' }}" style="flex:1; padding:0.35rem; border-radius:6px; font-size:0.82rem;">
+                {% for code, name in ll_languages %}
+                <option value="{{ code }}" {% if ll_lang == code %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </form>
         <a href="{% url 'dashboard' %}" class="portal-link">
             <i class="fa-solid fa-grip"></i>
-            <span>Member Hub</span>
+            <span>{{ ll_text.portal_member_hub|default:"Member Hub" }}</span>
         </a>
         <form method="POST" action="{% url 'logout' %}">
             {% csrf_token %}
             <button type="submit" class="portal-link portal-logout-btn">
                 <i class="fa-solid fa-right-from-bracket"></i>
-                <span>Logout</span>
+                <span>{{ ll_text.portal_logout|default:"Logout" }}</span>
             </button>
         </form>
     </div>

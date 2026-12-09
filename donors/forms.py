@@ -75,6 +75,8 @@ class DonorProfileUpdateForm(forms.ModelForm):
             "contact_consent",
             "location_sharing_consent",
             "public_recognition_opt_in",
+            "sms_opt_in",
+            "whatsapp_opt_in",
             "latitude",
             "longitude",
         ]

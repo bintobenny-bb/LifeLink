@@ -1,0 +1,58 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if is_edit %}Edit{% else %}Add{% endif %} Hospital Staff | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="staff" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>{% if is_edit %}Edit Staff Member{% else %}Add Hospital Staff Account{% endif %}</h1>
+                    <p>{{ hospital.hospital_name }}</p>
+                </div>
+                <a href="{% url 'hospital_staff_list' %}" class="portal-secondary-btn">Back to Staff List</a>
+            </header>
+
+            <section class="portal-card">
+                <form method="POST" class="portal-form">
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="portal-message error">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <div class="portal-form-grid">
+                        {% for field in form %}
+                        <div class="portal-field {% if field.name == 'designation' %}full{% endif %}">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.help_text %}<small style="color:var(--muted);">{{ field.help_text }}</small>{% endif %}
+                            {% if field.errors %}<div class="portal-field-errors">{{ field.errors }}</div>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="portal-form-actions" style="margin-top:20px;">
+                        <button type="submit" class="portal-primary-btn">
+                            {% if is_edit %}Save Staff Changes{% else %}Create Staff Account{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

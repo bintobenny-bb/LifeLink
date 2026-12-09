@@ -1,0 +1,82 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Record Donation Intake | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="donations" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Record Donation Intake</h1>
+                    <p>Intake saves as <strong>Pending Verification</strong> and does not add unscreened units to available stock.</p>
+                </div>
+                <a href="{% url 'hospital_donation_list' %}" class="portal-secondary-btn">Back to Donations</a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-card" style="margin-bottom:18px;">
+                <form method="GET" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                    {% if appointment %}<input type="hidden" name="appointment_id" value="{{ appointment.id }}">{% endif %}
+                    {% if camp_registration %}<input type="hidden" name="camp_registration_id" value="{{ camp_registration.id }}">{% endif %}
+                    <input type="text" name="donor_q" value="{{ donor_query }}" placeholder="Search registered donors by username, name, blood group..." style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                    <button type="submit" class="portal-secondary-btn">Find Donor</button>
+                </form>
+            </section>
+
+            <section class="portal-card">
+                {% if appointment %}
+                <div class="portal-message info" style="margin-bottom:16px;">
+                    Converting completed appointment #{{ appointment.id }} ({{ appointment.appointment_date|date:"d M Y" }} &mdash; {{ appointment.donor.user.username }}).
+                </div>
+                {% endif %}
+                {% if camp_registration %}
+                <div class="portal-message info" style="margin-bottom:16px;">
+                    Converting attended camp registration #{{ camp_registration.id }} ({{ camp_registration.camp.title }} &mdash; {{ camp_registration.donor.user.username }}).
+                </div>
+                {% endif %}
+
+                <form method="POST" class="portal-form">
+                    {% csrf_token %}
+                    {% if appointment %}<input type="hidden" name="appointment_id" value="{{ appointment.id }}">{% endif %}
+                    {% if camp_registration %}<input type="hidden" name="camp_registration_id" value="{{ camp_registration.id }}">{% endif %}
+
+                    <div class="portal-form-grid">
+                        {% for field in form %}
+                        <div class="portal-field {% if field.name == 'notes' %}full{% endif %}">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.errors %}<div class="portal-field-errors">{{ field.errors }}</div>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="portal-form-actions" style="margin-top:20px;">
+                        <button type="submit" class="portal-primary-btn">Save Pending Donation Intake</button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

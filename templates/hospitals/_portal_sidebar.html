@@ -6,7 +6,7 @@
 
     <div class="portal-role-badge">
         <i class="fa-solid fa-hospital" aria-hidden="true"></i>
-        <span>Hospital Portal</span>
+        <span>{{ hospital_staff_role_label|default:"Hospital Portal" }}</span>
     </div>
 
     <div class="portal-nav-label">HOSPITAL MENU</div>
@@ -18,6 +18,37 @@
             <i class="fa-solid fa-house-medical"></i>
             <span>Dashboard</span>
         </a>
+        {% if "manage_staff" in hospital_permissions %}
+        <a href="{% url 'hospital_staff_list' %}"
+            class="portal-link{% if active_nav == 'staff' %} active{% endif %}"
+            {% if active_nav == 'staff' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-user-doctor"></i>
+            <span>Staff Team</span>
+        </a>
+        <a href="{% url 'hospital_api_keys' %}"
+            class="portal-link{% if active_nav == 'api_keys' %} active{% endif %}"
+            {% if active_nav == 'api_keys' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-key"></i>
+            <span>HIS / LIMS API Keys</span>
+        </a>
+        {% endif %}
+        {% if "intake_donations" in hospital_permissions %}
+        <a href="{% url 'hospital_donation_list' %}"
+            class="portal-link{% if active_nav == 'donations' %} active{% endif %}"
+            {% if active_nav == 'donations' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-hand-holding-heart"></i>
+            <span>Donations &amp; Intake</span>
+        </a>
+        {% endif %}
+        {% if "verify_donations" in hospital_permissions %}
+        <a href="{% url 'hospital_family_links' %}"
+            class="portal-link{% if active_nav == 'family_links' %} active{% endif %}"
+            {% if active_nav == 'family_links' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-people-arrows"></i>
+            <span>Family Links</span>
+        </a>
+        {% endif %}
+        {% if "manage_inventory" in hospital_permissions %}
         <a href="{% url 'hospital_inventory_list' %}"
             class="portal-link{% if active_nav == 'inventory' %} active{% endif %}"
             {% if active_nav == 'inventory' %}aria-current="page"{% endif %}>
@@ -30,18 +61,38 @@
             <i class="fa-solid fa-circle-plus"></i>
             <span>Add Blood Stock</span>
         </a>
+        <a href="{% url 'hospital_unit_list' %}"
+            class="portal-link{% if active_nav == 'units' %} active{% endif %}"
+            {% if active_nav == 'units' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-qrcode"></i>
+            <span>Blood Units (QR)</span>
+        </a>
+        {% endif %}
+        {% if "update_testing" in hospital_permissions %}
+        <a href="{% url 'hospital_clinical_quality' %}"
+            class="portal-link{% if active_nav == 'quality' %} active{% endif %}"
+            {% if active_nav == 'quality' %}aria-current="page"{% endif %}>
+            <i class="fa-solid fa-microscope"></i>
+            <span>Clinical Quality &amp; NBTC</span>
+        </a>
+        {% endif %}
+        {% if "manage_requests" in hospital_permissions %}
         <a href="{% url 'hospital_request_list' %}"
             class="portal-link{% if active_nav == 'requests' %} active{% endif %}"
             {% if active_nav == 'requests' %}aria-current="page"{% endif %}>
             <i class="fa-solid fa-file-medical"></i>
             <span>Assigned Requests</span>
         </a>
+        {% endif %}
+        {% if "manage_emergencies" in hospital_permissions %}
         <a href="{% url 'hospital_emergency_list' %}"
             class="portal-link{% if active_nav == 'emergencies' %} active{% endif %}"
             {% if active_nav == 'emergencies' %}aria-current="page"{% endif %}>
             <i class="fa-solid fa-siren-on"></i>
             <span>Emergency Queue</span>
         </a>
+        {% endif %}
+        {% if "find_donors" in hospital_permissions %}
         <a href="{% url 'hospital_donor_finder' %}"
             class="portal-link{% if active_nav == 'donor_finder' %} active{% endif %}"
             {% if active_nav == 'donor_finder' %}aria-current="page"{% endif %}>
@@ -54,24 +105,31 @@
             <i class="fa-solid fa-tower-broadcast"></i>
             <span>Donor Alerts</span>
         </a>
+        {% endif %}
+        {% if "manage_camps" in hospital_permissions %}
         <a href="{% url 'hospital_camp_list' %}"
             class="portal-link{% if active_nav == 'camps' %} active{% endif %}"
             {% if active_nav == 'camps' %}aria-current="page"{% endif %}>
             <i class="fa-solid fa-tent"></i>
             <span>Donation Camps</span>
         </a>
+        {% endif %}
+        {% if "manage_appointments" in hospital_permissions %}
         <a href="{% url 'hospital_appointments' %}"
             class="portal-link{% if active_nav == 'appointments' %} active{% endif %}"
             {% if active_nav == 'appointments' %}aria-current="page"{% endif %}>
             <i class="fa-solid fa-calendar-check"></i>
             <span>Appointments</span>
         </a>
+        {% endif %}
+        {% if "manage_transfers" in hospital_permissions %}
         <a href="{% url 'hospital_stock_transfers' %}"
             class="portal-link{% if active_nav == 'transfers' %} active{% endif %}"
             {% if active_nav == 'transfers' %}aria-current="page"{% endif %}>
             <i class="fa-solid fa-right-left"></i>
             <span>Stock Transfers</span>
         </a>
+        {% endif %}
         <a href="{% url 'notification_inbox' %}" class="portal-link">
             <i class="fa-solid fa-bell"></i>
             <span>Notifications ({{ portal_unread_notifications_count }})</span>

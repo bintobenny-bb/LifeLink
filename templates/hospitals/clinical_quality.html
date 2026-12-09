@@ -1,0 +1,156 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clinical Quality, TTI &amp; Reconciliation | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="quality" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Clinical Quality, TTI Screening &amp; NBTC Governance</h1>
+                    <p>Detailed 5-marker TTI assays, dual-witness disposal governance, and digital-vs-unit reconciliation.</p>
+                </div>
+                <a href="{% url 'hospital_nbtc_monthly_csv' %}" class="portal-primary-btn">
+                    <i class="fa-solid fa-file-csv"></i> Export NBTC Monthly CSV
+                </a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="portal-stats" style="margin-bottom:20px;">
+                <div class="portal-stat-card"><span>Monthly Verified Donations</span><strong>{{ nbtc_summary.verified_donations }}</strong></div>
+                <div class="portal-stat-card"><span>TTI Screened (Month)</span><strong>{{ nbtc_summary.tti_total_screened }}</strong></div>
+                <div class="portal-stat-card"><span>TTI Reactive Quarantined</span><strong>{{ nbtc_summary.tti_reactive_count }}</strong></div>
+                <div class="portal-stat-card"><span>Reconciliation Discrepancies</span><strong>{{ reconciliation.total_discrepancies }}</strong></div>
+            </section>
+
+            <section class="portal-card" style="margin-bottom:20px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>5-Marker TTI Screening Queue</h2>
+                        <p>HIV, HBsAg, HCV, Syphilis &amp; Malaria — reactive markers automatically quarantine the unit &amp; batch.</p>
+                    </div>
+                </div>
+                {% if unscreened_units %}
+                {% for unit in unscreened_units %}
+                <form method="POST" action="{% url 'hospital_unit_tti_screen' unit.id %}" style="padding:14px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:12px;">
+                    {% csrf_token %}
+                    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                        <strong>{{ unit.unit_code }} ({{ unit.blood_group }} {{ unit.get_component_display }})</strong>
+                        <span class="pill-badge blue">{{ unit.get_unit_status_display }}</span>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px;">
+                        <select name="assay_method">{% for v,l in assay_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+                        <input type="text" name="reagent_lot_number" required placeholder="Reagent Lot #">
+                        <select name="hiv_result" title="HIV">{% for v,l in marker_choices %}<option value="{{ v }}">HIV: {{ l }}</option>{% endfor %}</select>
+                        <select name="hbsag_result" title="HBsAg">{% for v,l in marker_choices %}<option value="{{ v }}">HBsAg: {{ l }}</option>{% endfor %}</select>
+                        <select name="hcv_result" title="HCV">{% for v,l in marker_choices %}<option value="{{ v }}">HCV: {{ l }}</option>{% endfor %}</select>
+                        <select name="syphilis_result" title="Syphilis">{% for v,l in marker_choices %}<option value="{{ v }}">Syphilis: {{ l }}</option>{% endfor %}</select>
+                        <select name="malaria_result" title="Malaria">{% for v,l in marker_choices %}<option value="{{ v }}">Malaria: {{ l }}</option>{% endfor %}</select>
+                    </div>
+                    <button type="submit" class="hospital-success-btn">Submit TTI Panel</button>
+                </form>
+                {% endfor %}
+                {% else %}
+                <p class="portal-empty">No units awaiting TTI screening.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card" style="margin-bottom:20px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Structured Wastage &amp; Second-Person Disposal Sign-Off</h2>
+                        <p>Record disposal with mandatory reason; verification must be completed by a second staff member.</p>
+                    </div>
+                </div>
+                {% if "manage_inventory" in hospital_permissions %}
+                <form method="POST" action="{% url 'hospital_wastage_record' %}" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+                    {% csrf_token %}
+                    <select name="unit_id" style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        <option value="">-- Select Unit (Optional) --</option>
+                        {% for u in discardable_units %}
+                        <option value="{{ u.id }}">{{ u.unit_code }} ({{ u.blood_group }} {{ u.get_component_display }})</option>
+                        {% endfor %}
+                    </select>
+                    <select name="reason" required style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        {% for v,l in wastage_reason_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+                    </select>
+                    <input type="text" name="notes" placeholder="Disposal remarks..." style="flex:1;min-width:180px;padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                    <button type="submit" class="portal-danger-btn">Record Wastage</button>
+                </form>
+                {% endif %}
+
+                {% if wastage_records %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr><th>Target</th><th>Units</th><th>Reason</th><th>Recorded By</th><th>Witness Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for w in wastage_records %}
+                            <tr>
+                                <td>{% if w.blood_unit %}{{ w.blood_unit.unit_code }}{% elif w.inventory_batch %}{{ w.inventory_batch.batch_number }}{% else %}-{% endif %}</td>
+                                <td>{{ w.units_discarded }}</td>
+                                <td>{{ w.get_reason_display }}</td>
+                                <td>{{ w.recorded_by.username|default:"-" }}</td>
+                                <td>
+                                    {% if w.disposal_verified %}
+                                    <span class="pill-badge green">Verified ({{ w.witnessed_by.username }})</span>
+                                    {% else %}
+                                    <span class="pill-badge orange">Pending Second Witness</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if not w.disposal_verified and "verify_donations" in hospital_permissions and w.recorded_by_id != request.user.id %}
+                                    <form method="POST" action="{% url 'hospital_wastage_witness' w.id %}" style="margin:0;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="hospital-success-btn">Witness Disposal</button>
+                                    </form>
+                                    {% else %}-{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No wastage records logged yet.</p>
+                {% endif %}
+            </section>
+
+            <section class="portal-card">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Stock Reconciliation &amp; Expiry Warnings</h2>
+                        <p>Missing, duplicate, or mismatched units and 7-day expiry warnings</p>
+                    </div>
+                </div>
+                <p>Missing unit gaps: <strong>{{ reconciliation.missing_units|length }}</strong> &middot;
+                   Over-count / duplicates: <strong>{{ reconciliation.duplicate_units|length }}</strong> &middot;
+                   Mismatched units: <strong>{{ reconciliation.mismatched_units|length }}</strong> &middot;
+                   Expiring within 7 days: <strong>{{ reconciliation.expiring_units|length }}</strong></p>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

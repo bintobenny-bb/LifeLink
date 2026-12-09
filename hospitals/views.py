@@ -1,3 +1,4 @@
+import csv
 from datetime import timedelta
 from functools import wraps
 
@@ -7,20 +8,26 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
-from django.http import QueryDict
+from django.http import HttpResponse, HttpResponseForbidden, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.models import User
+from accounts.audit import record_audit_event
+from accounts.models import AuditLog, User
 from donors.forms import DonationCampForm
 from donors.models import (
     CampRegistration,
     DonationAppointment,
     DonationCamp,
+    DonationRecord,
     DonorAlert,
     DonorProfile,
+    FamilyLink,
 )
+from donors.recognition import build_qr_svg
+from donors.wallet import WalletError, verify_family_link_by_hospital
 from donors.services import (
     DonorAlertError,
     find_nearby_donors,
@@ -28,11 +35,32 @@ from donors.services import (
 )
 from inventory.compatibility import CLINICAL_COMPATIBILITY_NOTICE
 from inventory.forms import validate_available_inventory_rules
+from inventory.clinical_quality import (
+    ClinicalQualityError,
+    build_nbtc_monthly_summary,
+    record_tti_screening,
+    record_wastage_disposal,
+    run_hospital_stock_reconciliation,
+    witness_wastage_disposal,
+)
 from inventory.models import (
+    FREE_UNITS_EXPRESSION,
     BloodInventory,
     BloodStockTransfer,
+    BloodUnit,
     InventoryAllocation,
     StockAdjustmentLog,
+    TTIScreeningPanel,
+    WastageRecord,
+    total_free_units,
+)
+from inventory.unit_tracker import (
+    UnitTrackingError,
+    create_units_from_verified_donation,
+    discard_blood_unit,
+    record_unit_testing,
+    separate_blood_unit,
+    store_cleared_unit,
 )
 from inventory.transfers import (
     StockTransferError,
@@ -61,12 +89,24 @@ from requests_app.models import (
     EmergencyHospitalTarget,
     OPEN_REQUEST_STATUSES,
 )
+from .donation_services import (
+    DonationIntakeError,
+    record_hospital_donation,
+    verify_hospital_donation,
+)
 from .forms import (
     HospitalBloodInventoryForm,
+    HospitalDonationIntakeForm,
+    HospitalDonationVerifyForm,
     HospitalProfileForm,
     HospitalRegistrationForm,
+    HospitalStaffCreateForm,
+    HospitalStaffUpdateForm,
 )
-from .models import HospitalProfile
+from .models import HospitalProfile, HospitalStaffMembership
+from .permissions import hospital_permission_required
+
+verified_hospital_required = hospital_permission_required("view_dashboard")
 
 LOW_STOCK_THRESHOLD = 5
 
@@ -96,40 +136,7 @@ _HOSPITAL_ALLOWED_TRANSITIONS = {
 }
 
 
-def verified_hospital_required(view_func):
-    """Ensure the user is a verified HospitalProfile owner."""
-
-    @wraps(view_func)
-    def wrapped_view(request, *args, **kwargs):
-        if request.user.role != User.Role.HOSPITAL:
-            messages.error(
-                request,
-                "You are not authorized to access this page.",
-            )
-            return redirect("home")
-
-        hospital = HospitalProfile.objects.filter(user=request.user).first()
-        if hospital is None:
-            messages.error(
-                request,
-                "Your account does not have a hospital profile. Contact support.",
-            )
-            return redirect("home")
-
-        if (
-            hospital.verification_status
-            != HospitalProfile.VerificationStatus.VERIFIED
-        ):
-            return render(
-                request,
-                "hospitals/pending_verification.html",
-                {"hospital": hospital},
-            )
-
-        request.hospital_profile = hospital
-        return view_func(request, *args, **kwargs)
-
-    return login_required(wrapped_view)
+# Role resolution lives cleanly in hospitals/permissions.py (`hospital_permission_required`).
 
 
 def hospital_register(request):
@@ -188,10 +195,7 @@ def hospital_dashboard(request):
         hospital_inventory.aggregate(total=Sum("units_available"))["total"]
         or 0
     )
-    available_units = (
-        available_inventory.aggregate(total=Sum("units_available"))["total"]
-        or 0
-    )
+    available_units = total_free_units(available_inventory)
 
     bg_labels = dict(BloodInventory.BloodGroup.choices)
     comp_labels = dict(BloodInventory.Component.choices)
@@ -202,7 +206,7 @@ def hospital_dashboard(request):
             "units": row["units"] or 0,
         }
         for row in available_inventory.values("blood_group", "component")
-        .annotate(units=Sum("units_available"))
+        .annotate(units=Sum(FREE_UNITS_EXPRESSION))
         .filter(units__lte=LOW_STOCK_THRESHOLD)
         .order_by("units", "blood_group")
     ]
@@ -273,6 +277,28 @@ def hospital_dashboard(request):
         broadcast__blood_request__status__in=OPEN_REQUEST_STATUSES,
     ).count()
 
+    pending_donations_count = DonationRecord.objects.filter(
+        hospital=hospital,
+        verification_status=DonationRecord.VerificationStatus.PENDING,
+    ).count()
+    recent_donations = (
+        DonationRecord.objects.filter(hospital=hospital)
+        .select_related("donor", "donor__user", "recorded_by", "verified_by")
+        .order_by("-created_at", "-id")[:5]
+    )
+    todays_appointments = (
+        DonationAppointment.objects.filter(
+            hospital=hospital,
+            appointment_date=today,
+            status=DonationAppointment.AppointmentStatus.BOOKED,
+        )
+        .select_related("donor", "donor__user")
+        .order_by("time_slot", "id")[:5]
+    )
+    staff_members_count = HospitalStaffMembership.objects.filter(
+        hospital=hospital, is_active=True
+    ).count()
+
     return render(
         request,
         "hospitals/dashboard.html",
@@ -296,11 +322,15 @@ def hospital_dashboard(request):
             "unread_notifications_count": unread_notifications_count,
             "pending_emergency_targets": pending_emergency_targets,
             "pending_emergency_targets_count": pending_emergency_targets_count,
+            "pending_donations_count": pending_donations_count,
+            "recent_donations": recent_donations,
+            "todays_appointments": todays_appointments,
+            "staff_members_count": staff_members_count,
         },
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_inventory")
 def hospital_inventory_list(request):
     hospital = request.hospital_profile
     today = timezone.localdate()
@@ -389,11 +419,8 @@ def hospital_inventory_list(request):
         all_hospital_batches.aggregate(total=Sum("units_available"))["total"]
         or 0
     )
-    available_units = (
-        BloodInventory.objects.available()
-        .filter(hospital=hospital)
-        .aggregate(total=Sum("units_available"))["total"]
-        or 0
+    available_units = total_free_units(
+        BloodInventory.objects.available().filter(hospital=hospital)
     )
     quarantined_units = (
         all_hospital_batches.filter(
@@ -433,7 +460,7 @@ def hospital_inventory_list(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_inventory")
 def hospital_inventory_add(request):
     hospital = request.hospital_profile
 
@@ -462,7 +489,7 @@ def hospital_inventory_add(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_inventory")
 def hospital_inventory_detail(request, inventory_id):
     hospital = request.hospital_profile
     release_expired_reservations(hospital=hospital, performed_by=request.user)
@@ -499,7 +526,7 @@ def hospital_inventory_detail(request, inventory_id):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_inventory")
 def hospital_inventory_edit(request, inventory_id):
     hospital = request.hospital_profile
     item = get_object_or_404(BloodInventory, id=inventory_id, hospital=hospital)
@@ -537,7 +564,7 @@ def hospital_inventory_edit(request, inventory_id):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("update_testing")
 @require_POST
 def hospital_inventory_testing(request, inventory_id):
     hospital = request.hospital_profile
@@ -604,7 +631,7 @@ def hospital_inventory_testing(request, inventory_id):
     return redirect("hospital_inventory_detail", inventory_id=item.id)
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_inventory")
 @require_POST
 def hospital_inventory_status(request, inventory_id):
     hospital = request.hospital_profile
@@ -649,7 +676,7 @@ def hospital_inventory_status(request, inventory_id):
     return redirect("hospital_inventory_detail", inventory_id=item.id)
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_requests")
 def hospital_request_list(request):
     hospital = request.hospital_profile
     search_query = request.GET.get("q", "").strip()
@@ -757,7 +784,7 @@ def hospital_request_list(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_requests")
 def hospital_request_detail(request, request_id):
     hospital = request.hospital_profile
     release_expired_reservations(hospital=hospital, performed_by=request.user)
@@ -779,7 +806,7 @@ def hospital_request_detail(request, request_id):
             blood_group=blood_request.blood_group,
             component=blood_request.component,
         )
-        .aggregate(total=Sum(F("units_available") - F("units_reserved")))["total"]
+        .aggregate(total=Sum(FREE_UNITS_EXPRESSION))["total"]
         or 0
     )
     allocation_summary = get_request_allocation_summary(blood_request)
@@ -826,7 +853,7 @@ def hospital_request_detail(request, request_id):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_requests")
 @require_POST
 def hospital_request_review(request, request_id):
     hospital = request.hospital_profile
@@ -901,7 +928,7 @@ def hospital_request_review(request, request_id):
     return redirect("hospital_request_detail", request_id=blood_request.id)
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_requests")
 @require_POST
 def hospital_request_allocate(request, request_id):
     hospital = request.hospital_profile
@@ -958,7 +985,7 @@ def hospital_request_allocate(request, request_id):
 
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_requests")
 @require_POST
 def hospital_allocation_issue(request, request_id, allocation_id):
     hospital = request.hospital_profile
@@ -994,7 +1021,7 @@ def hospital_allocation_issue(request, request_id, allocation_id):
 
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_requests")
 @require_POST
 def hospital_allocation_release(request, request_id, allocation_id):
     hospital = request.hospital_profile
@@ -1022,7 +1049,7 @@ def hospital_allocation_release(request, request_id, allocation_id):
     return redirect("hospital_request_detail", request_id=request_id)
 
 
-@verified_hospital_required
+@hospital_permission_required("find_donors")
 def hospital_donor_finder(request):
     hospital = request.hospital_profile
     selected_blood_group = request.GET.get("blood_group", "").strip()
@@ -1115,7 +1142,7 @@ def hospital_donor_finder(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("find_donors")
 @require_POST
 def hospital_send_donor_alert(request, donor_id):
     hospital = request.hospital_profile
@@ -1162,7 +1189,7 @@ def hospital_send_donor_alert(request, donor_id):
     return redirect("hospital_donor_alerts")
 
 
-@verified_hospital_required
+@hospital_permission_required("find_donors")
 def hospital_donor_alerts(request):
     hospital = request.hospital_profile
     selected_status = request.GET.get("status", "").strip()
@@ -1228,7 +1255,7 @@ def hospital_donor_alerts(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_emergencies")
 def hospital_emergency_list(request):
     hospital = request.hospital_profile
     selected_status = request.GET.get("status", "").strip()
@@ -1280,7 +1307,7 @@ def hospital_emergency_list(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_emergencies")
 @require_POST
 def hospital_emergency_respond(request, target_id):
     hospital = request.hospital_profile
@@ -1316,7 +1343,7 @@ def hospital_emergency_respond(request, target_id):
     return redirect("hospital_emergency_list")
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_camps")
 def hospital_camp_list(request):
     hospital = request.hospital_profile
     if request.method == "POST":
@@ -1357,7 +1384,7 @@ def hospital_camp_list(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_camps")
 def hospital_camp_detail(request, camp_id):
     hospital = request.hospital_profile
     camp = get_object_or_404(DonationCamp, pk=camp_id, hospital=hospital)
@@ -1375,7 +1402,7 @@ def hospital_camp_detail(request, camp_id):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_camps")
 @require_POST
 def hospital_camp_attendance(request, camp_id, reg_id):
     hospital = request.hospital_profile
@@ -1398,7 +1425,7 @@ def hospital_camp_attendance(request, camp_id, reg_id):
     return redirect("hospital_camp_detail", camp_id=camp.id)
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_appointments")
 def hospital_appointments(request):
     hospital = request.hospital_profile
     selected_status = request.GET.get("status", "").strip()
@@ -1424,7 +1451,7 @@ def hospital_appointments(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_appointments")
 @require_POST
 def hospital_appointment_status(request, appointment_id):
     hospital = request.hospital_profile
@@ -1449,7 +1476,7 @@ def hospital_appointment_status(request, appointment_id):
     return redirect("hospital_appointments")
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_transfers")
 def hospital_stock_transfers(request):
     hospital = request.hospital_profile
     if request.method == "POST":
@@ -1504,7 +1531,7 @@ def hospital_stock_transfers(request):
     )
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_transfers")
 @require_POST
 def hospital_transfer_action(request, transfer_id):
     hospital = request.hospital_profile
@@ -1532,7 +1559,7 @@ def hospital_transfer_action(request, transfer_id):
     return redirect("hospital_stock_transfers")
 
 
-@verified_hospital_required
+@hospital_permission_required("manage_inventory")
 @require_POST
 def hospital_check_critical_stock(request):
     hospital = request.hospital_profile
@@ -1551,3 +1578,923 @@ def hospital_check_critical_stock(request):
             f"All blood groups at {hospital.hospital_name} are above critical thresholds.",
         )
     return redirect("hospital_inventory_list")
+
+
+@hospital_permission_required("manage_staff")
+def hospital_staff_list(request):
+    hospital = request.hospital_profile
+    staff_members = (
+        HospitalStaffMembership.objects.filter(hospital=hospital)
+        .select_related("user", "created_by")
+        .order_by("-is_active", "staff_role", "user__username")
+    )
+    staff_user_ids = [m.user_id for m in staff_members] + [hospital.user_id]
+    recent_staff_activity = (
+        AuditLog.objects.filter(actor_id__in=staff_user_ids)
+        .select_related("actor")
+        .order_by("-created_at", "-id")[:15]
+    )
+    return render(
+        request,
+        "hospitals/staff_list.html",
+        {
+            "hospital": hospital,
+            "staff_members": staff_members,
+            "recent_staff_activity": recent_staff_activity,
+            "active_count": sum(1 for m in staff_members if m.is_active),
+        },
+    )
+
+
+@hospital_permission_required("manage_staff")
+def hospital_staff_create(request):
+    hospital = request.hospital_profile
+    if request.method == "POST":
+        form = HospitalStaffCreateForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                staff_user = form.save()
+                membership = HospitalStaffMembership.objects.create(
+                    user=staff_user,
+                    hospital=hospital,
+                    staff_role=form.cleaned_data["staff_role"],
+                    designation=(form.cleaned_data.get("designation") or "").strip(),
+                    is_active=True,
+                    created_by=request.user,
+                )
+                record_audit_event(
+                    request=request,
+                    actor=request.user,
+                    action=AuditLog.ActionType.STAFF_CREATED,
+                    target_model="HospitalStaffMembership",
+                    target_id=str(membership.id),
+                    details=(
+                        f"Added staff {staff_user.username} ({membership.get_staff_role_display()}) "
+                        f"at {hospital.hospital_name}."
+                    ),
+                )
+            messages.success(
+                request,
+                f"Staff account '{staff_user.username}' created with role {membership.get_staff_role_display()}.",
+            )
+            return redirect("hospital_staff_list")
+    else:
+        form = HospitalStaffCreateForm()
+
+    return render(
+        request,
+        "hospitals/staff_form.html",
+        {
+            "hospital": hospital,
+            "form": form,
+            "is_edit": False,
+        },
+    )
+
+
+@hospital_permission_required("manage_staff")
+def hospital_staff_edit(request, membership_id):
+    hospital = request.hospital_profile
+    membership = get_object_or_404(
+        HospitalStaffMembership.objects.select_related("user"),
+        pk=membership_id,
+        hospital=hospital,
+    )
+    if request.method == "POST":
+        form = HospitalStaffUpdateForm(request.POST, membership=membership)
+        if form.is_valid():
+            with transaction.atomic():
+                u = membership.user
+                u.first_name = form.cleaned_data["first_name"].strip()
+                u.last_name = (form.cleaned_data.get("last_name") or "").strip()
+                u.email = form.cleaned_data["email"].strip()
+                u.phone_number = (form.cleaned_data.get("phone_number") or "").strip()
+                is_active = bool(form.cleaned_data.get("is_active"))
+                u.is_active = is_active
+                u.save(update_fields=["first_name", "last_name", "email", "phone_number", "is_active"])
+
+                membership.staff_role = form.cleaned_data["staff_role"]
+                membership.designation = (form.cleaned_data.get("designation") or "").strip()
+                membership.is_active = is_active
+                membership.save(update_fields=["staff_role", "designation", "is_active", "updated_at"])
+
+                record_audit_event(
+                    request=request,
+                    actor=request.user,
+                    action=AuditLog.ActionType.STAFF_UPDATED,
+                    target_model="HospitalStaffMembership",
+                    target_id=str(membership.id),
+                    details=(
+                        f"Updated staff {u.username}: role={membership.get_staff_role_display()}, active={is_active}."
+                    ),
+                )
+            messages.success(request, f"Updated staff account '{u.username}'.")
+            return redirect("hospital_staff_list")
+    else:
+        form = HospitalStaffUpdateForm(membership=membership)
+
+    return render(
+        request,
+        "hospitals/staff_form.html",
+        {
+            "hospital": hospital,
+            "form": form,
+            "membership": membership,
+            "is_edit": True,
+        },
+    )
+
+
+@hospital_permission_required("manage_staff")
+@require_POST
+def hospital_staff_toggle(request, membership_id):
+    hospital = request.hospital_profile
+    membership = get_object_or_404(
+        HospitalStaffMembership.objects.select_related("user"),
+        pk=membership_id,
+        hospital=hospital,
+    )
+    if membership.user_id == request.user.id:
+        messages.error(request, "You cannot deactivate your own active session account.")
+        return redirect("hospital_staff_list")
+
+    with transaction.atomic():
+        new_active = not membership.is_active
+        membership.is_active = new_active
+        membership.save(update_fields=["is_active", "updated_at"])
+        membership.user.is_active = new_active
+        membership.user.save(update_fields=["is_active"])
+        record_audit_event(
+            request=request,
+            actor=request.user,
+            action=AuditLog.ActionType.STAFF_UPDATED,
+            target_model="HospitalStaffMembership",
+            target_id=str(membership.id),
+            details=f"{'Activated' if new_active else 'Deactivated'} staff {membership.user.username}.",
+        )
+    messages.success(
+        request,
+        f"Staff account '{membership.user.username}' is now {'active' if new_active else 'deactivated'}.",
+    )
+    return redirect("hospital_staff_list")
+
+
+@hospital_permission_required("intake_donations")
+def hospital_donation_list(request):
+    hospital = request.hospital_profile
+    selected_status = request.GET.get("status", "").strip()
+    search_query = request.GET.get("q", "").strip()
+
+    if selected_status not in DonationRecord.VerificationStatus.values:
+        selected_status = ""
+
+    records_qs = (
+        DonationRecord.objects.filter(hospital=hospital)
+        .select_related(
+            "donor",
+            "donor__user",
+            "recorded_by",
+            "verified_by",
+            "appointment",
+            "camp_registration__camp",
+        )
+        .order_by("-created_at", "-id")
+    )
+    if selected_status:
+        records_qs = records_qs.filter(verification_status=selected_status)
+    if search_query:
+        records_qs = records_qs.filter(
+            Q(donor__user__username__icontains=search_query)
+            | Q(donor__user__first_name__icontains=search_query)
+            | Q(donor__user__last_name__icontains=search_query)
+            | Q(certificate_number__icontains=search_query)
+        )
+
+    page_obj = Paginator(records_qs, 15).get_page(request.GET.get("page"))
+
+    all_hospital_records = DonationRecord.objects.filter(hospital=hospital)
+    counts = all_hospital_records.aggregate(
+        total=Count("id"),
+        pending=Count(
+            "id",
+            filter=Q(verification_status=DonationRecord.VerificationStatus.PENDING),
+        ),
+        verified=Count(
+            "id",
+            filter=Q(verification_status=DonationRecord.VerificationStatus.VERIFIED),
+        ),
+        rejected=Count(
+            "id",
+            filter=Q(
+                verification_status__in=[
+                    DonationRecord.VerificationStatus.REJECTED,
+                    DonationRecord.VerificationStatus.DEFERRED,
+                ]
+            ),
+        ),
+    )
+
+    convertible_appointments = (
+        DonationAppointment.objects.filter(
+            hospital=hospital,
+            status=DonationAppointment.AppointmentStatus.COMPLETED,
+            donation_record__isnull=True,
+        )
+        .select_related("donor", "donor__user")
+        .order_by("-appointment_date", "-id")[:10]
+    )
+    convertible_camp_regs = (
+        CampRegistration.objects.filter(
+            camp__hospital=hospital,
+            status=CampRegistration.RegistrationStatus.ATTENDED,
+            donation_record__isnull=True,
+        )
+        .select_related("donor", "donor__user", "camp")
+        .order_by("-updated_at", "-id")[:10]
+    )
+
+    return render(
+        request,
+        "hospitals/donation_list.html",
+        {
+            "hospital": hospital,
+            "records": page_obj.object_list,
+            "page_obj": page_obj,
+            "selected_status": selected_status,
+            "search_query": search_query,
+            "status_choices": DonationRecord.VerificationStatus.choices,
+            "counts": counts,
+            "convertible_appointments": convertible_appointments,
+            "convertible_camp_regs": convertible_camp_regs,
+        },
+    )
+
+
+@hospital_permission_required("intake_donations")
+def hospital_donation_intake(request):
+    hospital = request.hospital_profile
+    appointment = None
+    camp_registration = None
+
+    appt_id = (
+        request.POST.get("appointment_id") or request.GET.get("appointment_id") or ""
+    ).strip()
+    reg_id = (
+        request.POST.get("camp_registration_id")
+        or request.GET.get("camp_registration_id")
+        or ""
+    ).strip()
+
+    if appt_id.isdigit():
+        appointment = get_object_or_404(
+            DonationAppointment.objects.select_related("donor", "donor__user"),
+            pk=int(appt_id),
+            hospital=hospital,
+        )
+    if reg_id.isdigit():
+        camp_registration = get_object_or_404(
+            CampRegistration.objects.select_related("camp", "donor", "donor__user"),
+            pk=int(reg_id),
+            camp__hospital=hospital,
+        )
+
+    donor_query = request.GET.get("donor_q", "").strip()
+    donor_qs = DonorProfile.objects.select_related("user").order_by("user__username")
+    if donor_query:
+        donor_qs = donor_qs.filter(
+            Q(user__username__icontains=donor_query)
+            | Q(user__first_name__icontains=donor_query)
+            | Q(user__last_name__icontains=donor_query)
+            | Q(blood_group__icontains=donor_query)
+        )
+
+    if request.method == "POST":
+        form = HospitalDonationIntakeForm(request.POST)
+        if form.is_valid():
+            try:
+                record = record_hospital_donation(
+                    hospital=hospital,
+                    donor=form.cleaned_data["donor"],
+                    donation_date=form.cleaned_data["donation_date"],
+                    collection_datetime=form.cleaned_data.get("collection_datetime"),
+                    donation_type=form.cleaned_data["donation_type"],
+                    units_donated=form.cleaned_data["units_donated"],
+                    recorded_by=request.user,
+                    notes=form.cleaned_data.get("notes", ""),
+                    appointment=appointment,
+                    camp_registration=camp_registration,
+                )
+                messages.success(
+                    request,
+                    f"Donation intake #{record.id} recorded as Pending Verification.",
+                )
+                return redirect("hospital_donation_detail", record_id=record.id)
+            except DonationIntakeError as exc:
+                messages.error(request, str(exc))
+    else:
+        initial = {"donation_date": timezone.localdate(), "units_donated": 1}
+        if appointment is not None:
+            initial.update({
+                "donor": appointment.donor,
+                "donation_date": min(appointment.appointment_date, timezone.localdate()),
+                "donation_type": appointment.donation_type,
+            })
+        elif camp_registration is not None:
+            initial.update({
+                "donor": camp_registration.donor,
+                "donation_date": min(camp_registration.camp.camp_date, timezone.localdate()),
+            })
+        form = HospitalDonationIntakeForm(initial=initial)
+        form.fields["donor"].queryset = donor_qs
+
+    return render(
+        request,
+        "hospitals/donation_intake.html",
+        {
+            "hospital": hospital,
+            "form": form,
+            "donor_query": donor_query,
+            "appointment": appointment,
+            "camp_registration": camp_registration,
+        },
+    )
+
+
+@hospital_permission_required("intake_donations")
+def hospital_donation_detail(request, record_id):
+    hospital = request.hospital_profile
+    record = get_object_or_404(
+        DonationRecord.objects.select_related(
+            "donor",
+            "donor__user",
+            "recorded_by",
+            "verified_by",
+            "appointment",
+            "camp_registration__camp",
+        ),
+        pk=record_id,
+        hospital=hospital,
+    )
+    verify_form = (
+        HospitalDonationVerifyForm()
+        if record.verification_status == DonationRecord.VerificationStatus.PENDING
+        and "verify_donations" in request.hospital_permissions
+        else None
+    )
+    return render(
+        request,
+        "hospitals/donation_detail.html",
+        {
+            "hospital": hospital,
+            "record": record,
+            "verify_form": verify_form,
+        },
+    )
+
+
+@hospital_permission_required("verify_donations")
+@require_POST
+def hospital_donation_verify(request, record_id):
+    hospital = request.hospital_profile
+    get_object_or_404(DonationRecord, pk=record_id, hospital=hospital)
+    form = HospitalDonationVerifyForm(request.POST)
+    if not form.is_valid():
+        for field_errors in form.errors.values():
+            for err in field_errors:
+                messages.error(request, err)
+        return redirect("hospital_donation_detail", record_id=record_id)
+
+    try:
+        updated = verify_hospital_donation(
+            hospital=hospital,
+            record_id=record_id,
+            actor=request.user,
+            decision=form.cleaned_data["decision"],
+            reason=form.cleaned_data.get("reason", ""),
+            deferral_days=form.cleaned_data.get("deferral_days") or 0,
+            notes=form.cleaned_data.get("notes", ""),
+        )
+        messages.success(
+            request,
+            f"Donation record #{updated.id} marked as {updated.get_verification_status_display()}.",
+        )
+    except DonationIntakeError as exc:
+        messages.error(request, str(exc))
+    return redirect("hospital_donation_detail", record_id=record_id)
+
+
+@hospital_permission_required("manage_inventory")
+def hospital_unit_list(request):
+    hospital = request.hospital_profile
+    selected_status = request.GET.get("status", "").strip()
+    selected_bg = request.GET.get("blood_group", "").strip()
+    selected_comp = request.GET.get("component", "").strip()
+    search_query = request.GET.get("q", "").strip()
+
+    units_qs = (
+        BloodUnit.objects.filter(current_hospital=hospital)
+        .select_related("inventory_batch", "parent_unit", "allocated_request")
+        .order_by("-created_at", "-id")
+    )
+    if selected_status in BloodUnit.UnitStatus.values:
+        units_qs = units_qs.filter(unit_status=selected_status)
+    else:
+        selected_status = ""
+    if selected_bg in BloodInventory.BloodGroup.values:
+        units_qs = units_qs.filter(blood_group=selected_bg)
+    else:
+        selected_bg = ""
+    if selected_comp in BloodInventory.Component.values:
+        units_qs = units_qs.filter(component=selected_comp)
+    else:
+        selected_comp = ""
+    if search_query:
+        units_qs = units_qs.filter(
+            Q(unit_code__icontains=search_query)
+            | Q(inventory_batch__batch_number__icontains=search_query)
+        )
+
+    page_obj = Paginator(units_qs, 15).get_page(request.GET.get("page"))
+
+    verified_untracked_donations = (
+        DonationRecord.objects.filter(
+            hospital=hospital,
+            verification_status=DonationRecord.VerificationStatus.VERIFIED,
+            blood_units__isnull=True,
+        )
+        .select_related("donor", "donor__user")
+        .order_by("-verified_at", "-id")[:10]
+    )
+
+    return render(
+        request,
+        "hospitals/unit_list.html",
+        {
+            "hospital": hospital,
+            "units": page_obj.object_list,
+            "page_obj": page_obj,
+            "selected_status": selected_status,
+            "selected_bg": selected_bg,
+            "selected_comp": selected_comp,
+            "search_query": search_query,
+            "status_choices": BloodUnit.UnitStatus.choices,
+            "blood_group_choices": BloodInventory.BloodGroup.choices,
+            "component_choices": BloodInventory.Component.choices,
+            "verified_untracked_donations": verified_untracked_donations,
+        },
+    )
+
+
+@hospital_permission_required("manage_inventory")
+@require_POST
+def hospital_unit_create_from_donation(request, record_id):
+    hospital = request.hospital_profile
+    try:
+        units = create_units_from_verified_donation(
+            hospital=hospital,
+            donation_record_id=record_id,
+            actor=request.user,
+            notes=request.POST.get("notes", ""),
+        )
+        messages.success(
+            request,
+            f"Generated {len(units)} serialized blood unit(s) ({units[0].unit_code}).",
+        )
+        return redirect("hospital_unit_detail", unit_id=units[0].id)
+    except UnitTrackingError as exc:
+        messages.error(request, str(exc))
+        return redirect("hospital_donation_detail", record_id=record_id)
+
+
+@hospital_permission_required("manage_inventory")
+def hospital_unit_detail(request, unit_id):
+    hospital = request.hospital_profile
+    unit = get_object_or_404(
+        BloodUnit.objects.select_related(
+            "current_hospital",
+            "inventory_batch",
+            "parent_unit",
+            "donation_record",
+            "allocated_request",
+        ).prefetch_related("events__hospital", "events__actor", "separated_components"),
+        pk=unit_id,
+        current_hospital=hospital,
+    )
+    track_url = request.build_absolute_uri(
+        reverse("public_unit_journey", args=[unit.public_tracking_token])
+    )
+    qr_svg = build_qr_svg(
+        track_url,
+        size=156,
+        aria_label=f"Blood Unit {unit.unit_code} Journey QR",
+    )
+    matching_batches = BloodInventory.objects.filter(
+        hospital=hospital,
+        blood_group=unit.blood_group,
+        component=unit.component,
+        expiry_date__gt=timezone.localdate(),
+    ).order_by("expiry_date")
+
+    return render(
+        request,
+        "hospitals/unit_detail.html",
+        {
+            "hospital": hospital,
+            "unit": unit,
+            "track_url": track_url,
+            "qr_svg": qr_svg,
+            "matching_batches": matching_batches,
+            "can_separate": (
+                unit.component == BloodInventory.Component.WHOLE_BLOOD
+                and unit.unit_status in {
+                    BloodUnit.UnitStatus.COLLECTED,
+                    BloodUnit.UnitStatus.TESTED,
+                }
+                and not unit.separated_components.exists()
+            ),
+            "can_test": (
+                unit.unit_status == BloodUnit.UnitStatus.COLLECTED
+                and "update_testing" in request.hospital_permissions
+            ),
+            "can_store": (
+                unit.unit_status in {
+                    BloodUnit.UnitStatus.TESTED,
+                    BloodUnit.UnitStatus.IN_TRANSIT,
+                }
+                and unit.testing_status == BloodInventory.TestingStatus.CLEARED
+            ),
+            "can_discard": unit.unit_status not in {
+                BloodUnit.UnitStatus.TRANSFUSED,
+                BloodUnit.UnitStatus.DISCARDED,
+                BloodUnit.UnitStatus.SEPARATED,
+            },
+        },
+    )
+
+
+@hospital_permission_required("manage_inventory")
+@require_POST
+def hospital_unit_action(request, unit_id):
+    hospital = request.hospital_profile
+    unit = get_object_or_404(BloodUnit, pk=unit_id, current_hospital=hospital)
+    action = request.POST.get("action", "").strip().lower()
+    notes = request.POST.get("notes", "").strip()
+
+    try:
+        if action == "separate":
+            targets = request.POST.getlist("target_components")
+            _, children = separate_blood_unit(
+                hospital=hospital,
+                unit_id=unit.id,
+                actor=request.user,
+                target_components=targets,
+                notes=notes,
+            )
+            messages.success(
+                request,
+                f"Separated {unit.unit_code} into {len(children)} serialized component unit(s).",
+            )
+        elif action == "test":
+            if "update_testing" not in request.hospital_permissions:
+                return HttpResponseForbidden(
+                    "Only authorized lab/medical staff can record unit screening results."
+                )
+            testing_status = request.POST.get("testing_status", "").strip()
+            record_unit_testing(
+                hospital=hospital,
+                unit_id=unit.id,
+                actor=request.user,
+                testing_status=testing_status,
+                notes=notes,
+            )
+            messages.success(
+                request,
+                f"Recorded lab screening status for unit {unit.unit_code}.",
+            )
+        elif action == "store":
+            batch_id = request.POST.get("inventory_batch_id", "").strip()
+            batch = None
+            if batch_id.isdigit():
+                batch = get_object_or_404(
+                    BloodInventory, pk=int(batch_id), hospital=hospital
+                )
+            updated = store_cleared_unit(
+                hospital=hospital,
+                unit_id=unit.id,
+                actor=request.user,
+                inventory_batch=batch,
+                notes=notes,
+            )
+            messages.success(
+                request,
+                f"Stored unit {updated.unit_code} into inventory batch {updated.inventory_batch.batch_number}.",
+            )
+        elif action == "discard":
+            discard_blood_unit(
+                hospital=hospital,
+                unit_id=unit.id,
+                actor=request.user,
+                reason=request.POST.get("reason", "") or notes,
+            )
+            messages.warning(
+                request,
+                f"Discarded unit {unit.unit_code} cleanly with audit trail.",
+            )
+        else:
+            messages.error(request, "Invalid unit lifecycle action.")
+    except UnitTrackingError as exc:
+        messages.error(request, str(exc))
+
+    return redirect("hospital_unit_detail", unit_id=unit.id)
+
+
+@hospital_permission_required("update_testing")
+def hospital_clinical_quality(request):
+    hospital = request.hospital_profile
+    unscreened_units = (
+        BloodUnit.objects.filter(
+            current_hospital=hospital,
+            unit_status__in=[
+                BloodUnit.UnitStatus.COLLECTED,
+                BloodUnit.UnitStatus.TESTED,
+            ],
+        )
+        .order_by("expiry_date", "id")[:25]
+    )
+    recent_panels = (
+        TTIScreeningPanel.objects.filter(hospital=hospital)
+        .select_related("unit", "screened_by")
+        .order_by("-screened_at", "-id")[:15]
+    )
+    wastage_records = (
+        WastageRecord.objects.filter(hospital=hospital)
+        .select_related("blood_unit", "inventory_batch", "recorded_by", "witnessed_by")
+        .order_by("-created_at", "-id")[:15]
+    )
+    reconciliation = run_hospital_stock_reconciliation(hospital)
+    nbtc_summary = build_nbtc_monthly_summary(hospital=hospital)
+    discardable_batches = BloodInventory.objects.filter(
+        hospital=hospital,
+        units_available__gt=F("units_reserved"),
+    ).order_by("expiry_date")[:25]
+    discardable_units = BloodUnit.objects.filter(
+        current_hospital=hospital,
+        unit_status__in=[
+            BloodUnit.UnitStatus.COLLECTED,
+            BloodUnit.UnitStatus.TESTED,
+            BloodUnit.UnitStatus.STORED,
+        ],
+    ).order_by("expiry_date")[:25]
+
+    return render(
+        request,
+        "hospitals/clinical_quality.html",
+        {
+            "hospital": hospital,
+            "unscreened_units": unscreened_units,
+            "recent_panels": recent_panels,
+            "wastage_records": wastage_records,
+            "reconciliation": reconciliation,
+            "nbtc_summary": nbtc_summary,
+            "discardable_batches": discardable_batches,
+            "discardable_units": discardable_units,
+            "marker_choices": TTIScreeningPanel.MarkerResult.choices,
+            "assay_choices": TTIScreeningPanel.AssayMethod.choices,
+            "wastage_reason_choices": WastageRecord.WastageReason.choices,
+        },
+    )
+
+
+@hospital_permission_required("update_testing")
+@require_POST
+def hospital_unit_tti_screen(request, unit_id):
+    hospital = request.hospital_profile
+    try:
+        panel = record_tti_screening(
+            hospital=hospital,
+            unit_id=unit_id,
+            actor=request.user,
+            hiv_result=request.POST.get("hiv_result", ""),
+            hbsag_result=request.POST.get("hbsag_result", ""),
+            hcv_result=request.POST.get("hcv_result", ""),
+            syphilis_result=request.POST.get("syphilis_result", ""),
+            malaria_result=request.POST.get("malaria_result", ""),
+            assay_method=request.POST.get("assay_method", ""),
+            reagent_lot_number=request.POST.get("reagent_lot_number", ""),
+            notes=request.POST.get("notes", ""),
+        )
+        if panel.overall_status == BloodInventory.TestingStatus.REACTIVE:
+            messages.warning(
+                request,
+                f"TTI Screening flagged REACTIVE marker(s) on {panel.unit.unit_code}; unit quarantined.",
+            )
+        else:
+            messages.success(
+                request,
+                f"TTI Screening CLEARED on {panel.unit.unit_code} (Lot {panel.reagent_lot_number}).",
+            )
+    except ClinicalQualityError as exc:
+        messages.error(request, str(exc))
+    return redirect("hospital_clinical_quality")
+
+
+@hospital_permission_required("manage_inventory")
+@require_POST
+def hospital_wastage_record(request):
+    hospital = request.hospital_profile
+    unit_id_raw = request.POST.get("unit_id", "").strip()
+    batch_id_raw = request.POST.get("batch_id", "").strip()
+    try:
+        record = record_wastage_disposal(
+            hospital=hospital,
+            actor=request.user,
+            reason=request.POST.get("reason", "").strip(),
+            unit_id=int(unit_id_raw) if unit_id_raw.isdigit() else None,
+            batch_id=int(batch_id_raw) if batch_id_raw.isdigit() else None,
+            units_discarded=request.POST.get("units_discarded", "1"),
+            notes=request.POST.get("notes", ""),
+        )
+        messages.success(
+            request,
+            f"Recorded wastage disposal #{record.id}; awaiting second-person witness verification.",
+        )
+    except ClinicalQualityError as exc:
+        messages.error(request, str(exc))
+    return redirect("hospital_clinical_quality")
+
+
+@hospital_permission_required("verify_donations")
+@require_POST
+def hospital_wastage_witness(request, wastage_id):
+    hospital = request.hospital_profile
+    try:
+        verified = witness_wastage_disposal(
+            hospital=hospital,
+            wastage_id=wastage_id,
+            witness=request.user,
+        )
+        messages.success(
+            request,
+            f"Second-person disposal verification completed for wastage #{verified.id}.",
+        )
+    except ClinicalQualityError as exc:
+        messages.error(request, str(exc))
+    return redirect("hospital_clinical_quality")
+
+
+@hospital_permission_required("update_testing")
+def hospital_nbtc_monthly_csv(request):
+    hospital = request.hospital_profile
+    today = timezone.localdate()
+    year = request.GET.get("year") or today.year
+    month = request.GET.get("month") or today.month
+    summary = build_nbtc_monthly_summary(hospital=hospital, year=year, month=month)
+
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = (
+        f'attachment; filename="nbtc-summary-{hospital.id}-{summary["year"]}-{summary["month"]:02d}.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow(["Hospital", hospital.hospital_name])
+    writer.writerow(["Period", f'{summary["year"]}-{summary["month"]:02d}'])
+    writer.writerow(["Metric", "Value"])
+    writer.writerow(["Verified Voluntary Donations", summary["verified_donations"]])
+    writer.writerow(["Whole Blood Units Separated", summary["separated_units"]])
+    writer.writerow(["Total Units TTI Screened", summary["tti_total_screened"]])
+    writer.writerow(["TTI Reactive Units Quarantined", summary["tti_reactive_count"]])
+    writer.writerow(["Units Issued / Transfused", summary["units_issued"]])
+    writer.writerow(["Total Wastage Units", summary["wastage_units_total"]])
+    for w in summary["wastage_by_reason"]:
+        writer.writerow([f'Wastage Reason: {w["reason"]}', w["units"]])
+    return response
+
+
+@hospital_permission_required("manage_staff")
+def hospital_api_keys(request):
+    from .models import HospitalAPIKey
+
+    hospital = request.hospital_profile
+    newly_issued_key = request.session.pop("newly_issued_api_key", None)
+
+    if request.method == "POST":
+        if hospital.verification_status != HospitalProfile.VerificationStatus.VERIFIED:
+            messages.error(
+                request,
+                "Only verified hospitals can issue HIS/LIMS API keys.",
+            )
+            return redirect("hospital_api_keys")
+        name = request.POST.get("name", "").strip() or "HIS/LIMS Integration"
+        can_read_inventory = request.POST.get("can_read_inventory") == "on"
+        can_write_lims = request.POST.get("can_write_lims") == "on"
+        can_read_his = request.POST.get("can_read_his") == "on"
+
+        key_obj, raw_key = HospitalAPIKey.issue_key(
+            hospital=hospital,
+            name=name,
+            created_by=request.user,
+            can_read_inventory=can_read_inventory,
+            can_write_lims=can_write_lims,
+            can_read_his=can_read_his,
+        )
+        record_audit_event(
+            request=request,
+            actor=request.user,
+            action=AuditLog.ActionType.API_KEY_CREATED,
+            target_model="HospitalAPIKey",
+            target_id=str(key_obj.id),
+            details=f"Issued API key '{key_obj.name}' ({key_obj.key_prefix}...) for {hospital.hospital_name}.",
+        )
+        request.session["newly_issued_api_key"] = raw_key
+        messages.success(
+            request,
+            "API key created. Copy the raw token now — it will not be shown again.",
+        )
+        return redirect("hospital_api_keys")
+
+    keys = HospitalAPIKey.objects.filter(hospital=hospital).select_related("created_by")
+    return render(
+        request,
+        "hospitals/api_keys.html",
+        {
+            "hospital": hospital,
+            "api_keys": keys,
+            "newly_issued_key": newly_issued_key,
+        },
+    )
+
+
+@hospital_permission_required("manage_staff")
+@require_POST
+def hospital_api_key_revoke(request, key_id):
+    from .models import HospitalAPIKey
+
+    hospital = request.hospital_profile
+    key_obj = get_object_or_404(HospitalAPIKey, pk=key_id, hospital=hospital)
+    key_obj.is_active = False
+    key_obj.save(update_fields=["is_active"])
+    record_audit_event(
+        request=request,
+        actor=request.user,
+        action=AuditLog.ActionType.API_KEY_REVOKED,
+        target_model="HospitalAPIKey",
+        target_id=str(key_obj.id),
+        details=f"Revoked API key '{key_obj.name}' ({key_obj.key_prefix}...).",
+    )
+    messages.info(request, f"Revoked API key '{key_obj.name}'.")
+    return redirect("hospital_api_keys")
+
+
+@hospital_permission_required("verify_donations")
+def hospital_family_links(request):
+    hospital = request.hospital_profile
+    pending_links = (
+        FamilyLink.objects.filter(
+            status=FamilyLink.LinkStatus.PENDING_VERIFICATION,
+            donor_consented=True,
+            patient_consented=True,
+        )
+        .filter(Q(verifying_hospital=hospital) | Q(verifying_hospital__isnull=True))
+        .select_related("donor", "donor__user", "patient", "patient__user")
+        .order_by("-created_at", "-id")
+    )
+    reviewed_links = (
+        FamilyLink.objects.filter(verifying_hospital=hospital)
+        .exclude(status=FamilyLink.LinkStatus.PENDING_VERIFICATION)
+        .select_related(
+            "donor", "donor__user", "patient", "patient__user", "verified_by"
+        )
+        .order_by("-updated_at", "-id")[:30]
+    )
+    return render(
+        request,
+        "hospitals/family_links.html",
+        {
+            "hospital": hospital,
+            "pending_links": pending_links,
+            "reviewed_links": reviewed_links,
+        },
+    )
+
+
+@hospital_permission_required("verify_donations")
+@require_POST
+def hospital_family_link_verify(request, link_id):
+    hospital = request.hospital_profile
+    decision = request.POST.get("decision", "").strip().upper()
+    notes = request.POST.get("notes", "").strip()
+    try:
+        link = verify_family_link_by_hospital(
+            link_id=link_id,
+            hospital=hospital,
+            actor=request.user,
+            decision=decision,
+            notes=notes,
+        )
+    except WalletError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f"Family link #{link.id} marked {link.get_status_display()}.",
+        )
+    return redirect("hospital_family_links")

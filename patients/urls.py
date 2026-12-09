@@ -25,4 +25,19 @@ urlpatterns = [
         views.patient_hospital_discovery,
         name="patient_hospital_discovery",
     ),
+    path(
+        "family-links/",
+        views.patient_family_links,
+        name="patient_family_links",
+    ),
+    path(
+        "family-links/<int:link_id>/respond/",
+        views.patient_family_link_respond,
+        name="patient_family_link_respond",
+    ),
+    path(
+        "family-links/<int:link_id>/revoke/",
+        views.patient_family_link_revoke,
+        name="patient_family_link_revoke",
+    ),
 ]

@@ -18,6 +18,15 @@ UI_TRANSLATIONS = {
             "submit blood requests, confirm donations, or view live inventory."
         ),
         "offline_retry": "Retry Connection",
+        "portal_dashboard": "Dashboard",
+        "portal_notifications": "Notifications",
+        "portal_wallet": "Recognition Wallet",
+        "portal_family_links": "Family Links",
+        "portal_requests": "My Blood Requests",
+        "portal_find_hospitals": "Find Hospitals",
+        "portal_member_hub": "Member Hub",
+        "portal_logout": "Logout",
+        "helpline_title": "Offline Emergency Blood Helplines (India)",
     },
     "ml": {
         "nav_home": "ഹോം",
@@ -36,8 +45,36 @@ UI_TRANSLATIONS = {
             "തത്സമയ സ്റ്റോക്ക് പരിശോധിക്കാനും ഇന്റർനെറ്റ് കണക്ഷൻ പുനഃസ്ഥാപിക്കുക."
         ),
         "offline_retry": "വീണ്ടും ശ്രമിക്കുക",
+        "portal_dashboard": "ഡാഷ്ബോർഡ്",
+        "portal_notifications": "അറിയിപ്പുകൾ",
+        "portal_wallet": "അംഗീകാര വാലറ്റ്",
+        "portal_family_links": "കുടുംബ ബന്ധങ്ങൾ",
+        "portal_requests": "രക്ത അഭ്യർത്ഥനകൾ",
+        "portal_find_hospitals": "ആശുപത്രികൾ കണ്ടെത്തുക",
+        "portal_member_hub": "മെമ്പർ ഹബ്",
+        "portal_logout": "ലോഗൗട്ട്",
+        "helpline_title": "ഓഫ്‌ലൈൻ അടിയന്തര രക്ത ഹെൽപ്പ്‌ലൈനുകൾ",
     },
 }
+
+NOTIFICATION_TEMPLATES = {
+    "en": {
+        "emergency_alert": "Emergency Blood Alert from {hospital}: {units} unit(s) of {blood_group} needed.",
+        "appointment_reminder": "Reminder: Your blood donation appointment at {hospital} is on {date}.",
+    },
+    "ml": {
+        "emergency_alert": "{hospital} ആശുപത്രിയിൽ നിന്നും അടിയന്തര അറിയിപ്പ്: {blood_group} ({units} യൂണിറ്റ്) ആവശ്യമുണ്ട്.",
+        "appointment_reminder": "ഓർമ്മപ്പെടുത്തൽ: {hospital} ആശുപത്രിയിലെ നിങ്ങളുടെ രക്തദാന അപ്പോയിന്റ്മെന്റ് {date} തീയതിയിലാണ്.",
+    },
+}
+
+
+def get_localized_notification_text(key, lang="en", **kwargs):
+    """Render a localized notification string in English or Malayalam."""
+    code = (lang or "en").split("-")[0].lower()
+    catalog = NOTIFICATION_TEMPLATES.get(code, NOTIFICATION_TEMPLATES["en"])
+    template = catalog.get(key) or NOTIFICATION_TEMPLATES["en"].get(key, "")
+    return template.format(**kwargs)
 
 
 def bilingual_ui(request):

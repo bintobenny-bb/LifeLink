@@ -1,0 +1,121 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blood Units (QR Traceability) | LifeLink</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="units" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>Serialized Blood Units &amp; QR Journey</h1>
+                    <p>Track individual blood bags from verified collection and component separation to storage, transfer, and transfusion.</p>
+                </div>
+                <a href="{% url 'hospital_donation_list' %}" class="portal-secondary-btn">Verified Donations</a>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-message {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if verified_untracked_donations %}
+            <section class="portal-card" style="margin-bottom:20px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Verified Donations Ready for Unit Tagging</h2>
+                        <p>Generate serialized QR blood units from hospital-verified collections</p>
+                    </div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    {% for rec in verified_untracked_donations %}
+                    <form method="POST" action="{% url 'hospital_unit_create_from_donation' rec.id %}" style="margin:0;">
+                        {% csrf_token %}
+                        <button type="submit" class="portal-primary-btn">
+                            Tag #{{ rec.id }} ({{ rec.donor.blood_group }} {{ rec.get_donation_type_display }})
+                        </button>
+                    </form>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="portal-card">
+                <form method="GET" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+                    <input type="text" name="q" value="{{ search_query }}" placeholder="Search unit code or batch #..." style="flex:1;min-width:190px;padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                    <select name="status" style="padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        <option value="">All Statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="blood_group" style="padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        <option value="">All Groups</option>
+                        {% for value, label in blood_group_choices %}
+                        <option value="{{ value }}" {% if selected_bg == value %}selected{% endif %}>{{ value }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="component" style="padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                        <option value="">All Components</option>
+                        {% for value, label in component_choices %}
+                        <option value="{{ value }}" {% if selected_comp == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="portal-primary-btn">Filter</button>
+                </form>
+
+                {% if units %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Unit Code</th>
+                                <th>Group</th>
+                                <th>Component</th>
+                                <th>Testing</th>
+                                <th>Status</th>
+                                <th>Batch</th>
+                                <th>Expiry</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for unit in units %}
+                            <tr>
+                                <td><span class="mono-code">{{ unit.unit_code }}</span></td>
+                                <td><span class="pill-badge red">{{ unit.blood_group }}</span></td>
+                                <td>{{ unit.get_component_display }}</td>
+                                <td>{{ unit.get_testing_status_display }}</td>
+                                <td><span class="pill-badge blue">{{ unit.get_unit_status_display }}</span></td>
+                                <td>{% if unit.inventory_batch %}{{ unit.inventory_batch.batch_number }}{% else %}-{% endif %}</td>
+                                <td>{{ unit.expiry_date|date:"d M Y" }}</td>
+                                <td><a href="{% url 'hospital_unit_detail' unit.id %}" class="portal-secondary-btn">Manage / QR</a></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No blood units found for the selected criteria.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

@@ -86,6 +86,10 @@
                                         <button type="submit" name="status" value="COMPLETED" class="hospital-success-btn">Complete</button>
                                         <button type="submit" name="status" value="CANCELLED" class="portal-danger-btn">Cancel</button>
                                     </form>
+                                    {% elif appt.status == 'COMPLETED' and appt.donation_record %}
+                                    <a href="{% url 'hospital_donation_detail' appt.donation_record.id %}" class="portal-secondary-btn">View Donation</a>
+                                    {% elif appt.status == 'COMPLETED' and "intake_donations" in hospital_permissions %}
+                                    <a href="{% url 'hospital_donation_intake' %}?appointment_id={{ appt.id }}" class="portal-primary-btn">Record Donation</a>
                                     {% else %}
                                     -
                                     {% endif %}

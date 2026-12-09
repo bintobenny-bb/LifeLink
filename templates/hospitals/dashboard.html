@@ -345,6 +345,94 @@
                 <p class="portal-empty">No blood requests have been assigned to this hospital yet.</p>
                 {% endif %}
             </section>
+
+            {% if "intake_donations" in hospital_permissions or "manage_appointments" in hospital_permissions or "manage_staff" in hospital_permissions %}
+            <section class="portal-card" style="margin-top:24px;">
+                <div class="portal-card-header">
+                    <div>
+                        <h2>Clinical Intake, Appointments &amp; Staff Overview</h2>
+                        <p>Active role: <strong>{{ hospital_staff_role_label }}</strong></p>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        {% if "intake_donations" in hospital_permissions %}
+                        <a href="{% url 'hospital_donation_list' %}" class="portal-secondary-btn">Pending Verifications ({{ pending_donations_count }})</a>
+                        <a href="{% url 'hospital_donation_intake' %}" class="portal-primary-btn">Record Donation</a>
+                        {% endif %}
+                        {% if "manage_staff" in hospital_permissions %}
+                        <a href="{% url 'hospital_staff_list' %}" class="portal-secondary-btn">Staff ({{ staff_members_count }})</a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if "intake_donations" in hospital_permissions %}
+                <h3 style="margin-bottom:10px;">Recent Donations</h3>
+                {% if recent_donations %}
+                <div class="portal-table-wrap" style="margin-bottom:20px;">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Type</th>
+                                <th>Date</th>
+                                <th>Units</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rec in recent_donations %}
+                            <tr>
+                                <td>{{ rec.donor.user.get_full_name|default:rec.donor.user.username }}</td>
+                                <td>{{ rec.get_donation_type_display }}</td>
+                                <td>{{ rec.donation_date|date:"d M Y" }}</td>
+                                <td>{{ rec.units_donated }}</td>
+                                <td>
+                                    <span class="pill-badge {% if rec.verification_status == 'VERIFIED' %}green{% elif rec.verification_status == 'PENDING' %}orange{% else %}red{% endif %}">
+                                        {{ rec.get_verification_status_display }}
+                                    </span>
+                                </td>
+                                <td><a href="{% url 'hospital_donation_detail' rec.id %}" class="portal-secondary-btn">Inspect</a></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty" style="margin-bottom:16px;">No donation intake records logged yet.</p>
+                {% endif %}
+                {% endif %}
+
+                {% if "manage_appointments" in hospital_permissions %}
+                <h3 style="margin-bottom:10px;">Today's Scheduled Appointments</h3>
+                {% if todays_appointments %}
+                <div class="portal-table-wrap">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Time Slot</th>
+                                <th>Donor</th>
+                                <th>Blood Group</th>
+                                <th>Donation Type</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for appt in todays_appointments %}
+                            <tr>
+                                <td>{{ appt.get_time_slot_display }}</td>
+                                <td>{{ appt.donor.user.get_full_name|default:appt.donor.user.username }}</td>
+                                <td><span class="pill-badge red">{{ appt.donor.get_blood_group_display }}</span></td>
+                                <td>{{ appt.get_donation_type_display }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="portal-empty">No booked appointments for today.</p>
+                {% endif %}
+                {% endif %}
+            </section>
+            {% endif %}
         </main>
     </div>
 </body>

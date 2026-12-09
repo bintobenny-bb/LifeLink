@@ -159,10 +159,16 @@
                 map.addControl(new maplibregl.NavigationControl(), "top-left");
 
                 hospitalsData.forEach(function (h) {
+                    const breakdown = (h.blood_groups && h.blood_groups.length)
+                        ? " | Groups: " + h.blood_groups.join(", ")
+                        : "";
+                    const routeInfo = (h.route_km !== null && h.route_km !== undefined)
+                        ? " | ~" + h.route_km + " km (" + h.eta_minutes + " min)"
+                        : "";
                     const popup = new maplibregl.Popup({ offset: 20 }).setText(
-                        h.name + " (" + h.city + ") - " + h.total_units + " unit(s) available"
+                        h.name + " (" + h.city + ") - " + h.total_units + " unreserved unit(s)" + breakdown + routeInfo
                     );
-                    new maplibregl.Marker({ color: "#d62839" })
+                    new maplibregl.Marker({ color: h.total_units > 0 ? "#d62839" : "#64748b" })
                         .setLngLat([h.lng, h.lat])
                         .setPopup(popup)
                         .addTo(map);

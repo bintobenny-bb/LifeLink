@@ -1,0 +1,137 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLink | Donor Recognition Wallet Audit</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin-dashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'css/custom-admin-modules.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="admin-layout">
+        {% include "admin_dashboard/_sidebar.html" with active_nav="wallet_audit" %}
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h1>Recognition Wallet Audit &amp; Family Links</h1>
+                    <p>{{ vnrbd_notice }}</p>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="messages-stack">
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <section class="panel" style="margin-bottom: 1.5rem;">
+                <form method="GET" class="filter-bar" style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-bottom:1rem;">
+                    <input type="text" name="q" value="{{ search_query }}" placeholder="Search donor or description...">
+                    <select name="type">
+                        <option value="">All Types</option>
+                        {% for value, label in type_choices %}
+                        <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-primary">Filter</button>
+                    {% if search_query or selected_type %}
+                    <a href="{% url 'admin_wallet_audit' %}" class="btn btn-outline">Clear</a>
+                    {% endif %}
+                </form>
+
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Donor</th>
+                                <th>Type</th>
+                                <th>Amount</th>
+                                <th>Description</th>
+                                <th>Expires</th>
+                                <th>Created</th>
+                                <th>Audit Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tx in transactions %}
+                            <tr>
+                                <td>#{{ tx.id }}</td>
+                                <td>{{ tx.donor.user.username }}</td>
+                                <td>{{ tx.get_transaction_type_display }}</td>
+                                <td><strong>{% if tx.amount > 0 %}+{% endif %}{{ tx.amount }}</strong></td>
+                                <td>{{ tx.description }}</td>
+                                <td>{% if tx.expires_at %}{{ tx.expires_at|date:"d M Y" }}{% else %}&mdash;{% endif %}</td>
+                                <td>{{ tx.created_at|date:"d M Y H:i" }}</td>
+                                <td>
+                                    {% if tx.transaction_type == "EARNED" and tx.id not in reversed_ids %}
+                                    <form method="POST" action="{% url 'admin_wallet_reverse' tx.id %}" style="display:inline-flex; gap:0.4rem;">
+                                        {% csrf_token %}
+                                        <input type="text" name="reason" required placeholder="Reversal reason" style="max-width:150px;">
+                                        <button type="submit" class="btn btn-sm btn-danger">Reverse</button>
+                                    </form>
+                                    {% else %}
+                                    &mdash;
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="8">No credit transactions recorded yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>Recent Family Links</h2>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Donor</th>
+                                <th>Patient</th>
+                                <th>Relationship</th>
+                                <th>Consent</th>
+                                <th>Hospital</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for link in family_links %}
+                            <tr>
+                                <td>{{ link.donor.user.username }}</td>
+                                <td>{{ link.patient.user.username }}</td>
+                                <td>{{ link.get_relationship_display }}</td>
+                                <td>Donor: {{ link.donor_consented|yesno:"Yes,No" }} / Patient: {{ link.patient_consented|yesno:"Yes,No" }}</td>
+                                <td>{% if link.verifying_hospital %}{{ link.verifying_hospital.hospital_name }}{% else %}&mdash;{% endif %}</td>
+                                <td>{{ link.get_status_display }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="6">No family links created yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

@@ -10,6 +10,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from accounts.models import User
+from donors.models import FamilyLink
+from donors.wallet import (
+    VNRBD_WALLET_NOTICE,
+    WalletError,
+    respond_family_link_consent,
+    revoke_family_link,
+)
 from hospitals.models import HospitalProfile
 from inventory.models import BloodInventory
 from inventory.services import release_all_open_allocations_for_request
@@ -340,6 +347,11 @@ def patient_request_detail(request, request_id):
     lifecycle_steps, is_terminal_state = _build_request_lifecycle(
         blood_request.status
     )
+    allocated_units = list(
+        blood_request.allocated_blood_units.select_related("current_hospital")
+        .prefetch_related("events__hospital")
+        .order_by("id")
+    )
 
     return render(
         request,
@@ -349,6 +361,7 @@ def patient_request_detail(request, request_id):
             "blood_request": blood_request,
             "lifecycle_steps": lifecycle_steps,
             "is_terminal_state": is_terminal_state,
+            "allocated_units": allocated_units,
             "can_cancel": (
                 blood_request.status == BloodRequest.RequestStatus.PENDING
             ),
@@ -456,6 +469,8 @@ def patient_hospital_discovery(request):
             "total_units": item["total_units"],
             "blood_groups": item["available_blood_groups"],
             "distance_km": item["distance_km"],
+            "route_km": item["route_km"],
+            "eta_minutes": item["eta_minutes"],
             "phone": item["contact_phone"],
         }
         for item in hospitals
@@ -478,3 +493,71 @@ def patient_hospital_discovery(request):
             "component_choices": BloodInventory.Component.choices,
         },
     )
+
+
+@patient_required
+def patient_family_links(request):
+    patient = request.user.patient_profile
+    links = (
+        FamilyLink.objects.filter(patient=patient)
+        .select_related("donor", "donor__user", "verifying_hospital")
+        .order_by("-created_at", "-id")
+    )
+    verified_hospitals = HospitalProfile.objects.filter(
+        verification_status=HospitalProfile.VerificationStatus.VERIFIED
+    ).order_by("hospital_name")
+    return render(
+        request,
+        "patients/family_links.html",
+        {
+            "patient": patient,
+            "family_links": links,
+            "verified_hospitals": verified_hospitals,
+            "vnrbd_notice": VNRBD_WALLET_NOTICE,
+        },
+    )
+
+
+@patient_required
+@require_POST
+def patient_family_link_respond(request, link_id):
+    patient = request.user.patient_profile
+    action = request.POST.get("decision", "").strip().lower()
+    hospital_id = request.POST.get("hospital_id") or None
+    hospital = None
+    if hospital_id:
+        hospital = HospitalProfile.objects.filter(pk=hospital_id).first()
+
+    try:
+        link = respond_family_link_consent(
+            link_id=link_id,
+            patient=patient,
+            consent=(action == "accept"),
+            hospital=hospital,
+        )
+    except WalletError as exc:
+        messages.error(request, str(exc))
+    else:
+        if link.patient_consented:
+            messages.success(
+                request,
+                "Consent confirmed. The family link is now pending hospital verification.",
+            )
+        else:
+            messages.info(request, "Family link request declined.")
+    return redirect("patient_family_links")
+
+
+@patient_required
+@require_POST
+def patient_family_link_revoke(request, link_id):
+    patient = request.user.patient_profile
+    link = get_object_or_404(FamilyLink, pk=link_id, patient=patient)
+    reason = request.POST.get("reason", "").strip() or "Revoked by patient."
+    try:
+        revoke_family_link(link_id=link.id, actor=request.user, reason=reason)
+    except WalletError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.info(request, "Family link has been revoked.")
+    return redirect("patient_family_links")

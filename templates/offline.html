@@ -10,6 +10,15 @@
             <h1>{{ ll_text.offline_title|default:"You are currently offline" }}</h1>
             <p>{{ ll_text.offline_message|default:"Reconnect to access live inventory, blood requests, and portal actions." }}</p>
         </div>
+        <div style="text-align:left; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:1rem; margin:1rem 0;">
+            <h3 style="margin-top:0; font-size:1rem;">{{ ll_text.helpline_title|default:"Offline Emergency Blood Helplines (India)" }}</h3>
+            <ul style="margin:0.5rem 0 0; padding-left:1.2rem; font-size:0.95rem; line-height:1.6;">
+                <li><strong>National Emergency Response:</strong> 112</li>
+                <li><strong>National Health &amp; Blood Helpline:</strong> 104</li>
+                <li><strong>e-RaktKosh / NBTC Support:</strong> 1800-180-1104</li>
+                <li><strong>Ambulance Service:</strong> 108</li>
+            </ul>
+        </div>
         <button type="button" onclick="window.location.reload()" class="auth-submit">
             {{ ll_text.offline_retry|default:"Retry Connection" }}
         </button>

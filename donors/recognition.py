@@ -1,7 +1,10 @@
 import hashlib
 import hmac
+import re
 from xml.sax.saxutils import escape
 
+import qrcode
+from qrcode.image.svg import SvgPathImage
 from django.conf import settings
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
@@ -147,58 +150,54 @@ def get_record_verification_signature(record):
     return digest[:16].upper()
 
 
+def build_qr_svg(
+    payload,
+    *,
+    size=147,
+    aria_label="Verification QR Code",
+):
+    """Generate a genuine ISO/IEC 18004 scannable QR SVG via qrcode.SvgPathImage."""
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=10,
+        border=2,
+        image_factory=SvgPathImage,
+    )
+    qr.add_data(payload)
+    qr.make(fit=True)
+    raw_svg = qr.make_image().to_string(encoding="unicode")
+
+    safe_payload = escape(payload)
+    safe_label = escape(aria_label)
+    styled_svg = re.sub(
+        r'<svg[^>]*>',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" '
+            f'height="{size}" viewBox="0 0 {qr.modules_count + 4} {qr.modules_count + 4}" '
+            f'role="img" aria-label="{safe_label}" '
+            f'data-verify-payload="{safe_payload}" '
+            f'style="background:#ffffff;display:block;">'
+            f'<title>{safe_payload}</title>'
+            f'<rect width="100%" height="100%" fill="#ffffff" />'
+        ),
+        raw_svg,
+        count=1,
+    )
+    styled_svg = styled_svg.replace(
+        "<path ",
+        '<path fill="#17212f" ',
+        1,
+    )
+    return styled_svg
+
+
 def build_verification_qr_svg(verify_payload, size=147):
-    """Generate a deterministic 21x21 QR-patterned inline SVG without external deps."""
-    grid = 21
-    cell = size // grid
-    actual_size = cell * grid
-    digest = hashlib.sha256(verify_payload.encode("utf-8")).digest()
-
-    def is_finder(r, c, top, left):
-        dr, dc = r - top, c - left
-        if not (0 <= dr < 7 and 0 <= dc < 7):
-            return None
-        if dr in (0, 6) or dc in (0, 6):
-            return True
-        if 2 <= dr <= 4 and 2 <= dc <= 4:
-            return True
-        return False
-
-    rects = []
-    bit_idx = 0
-    for r in range(grid):
-        for c in range(grid):
-            filled = None
-            for top, left in ((0, 0), (0, 14), (14, 0)):
-                res = is_finder(r, c, top, left)
-                if res is not None:
-                    filled = res
-                    break
-            if filled is None:
-                if (r in (0, 7) and c == 7) or (c in (0, 7) and r == 7):
-                    filled = False
-                elif r == 6 or c == 6:
-                    filled = (r + c) % 2 == 0
-                else:
-                    byte_val = digest[(bit_idx // 8) % len(digest)]
-                    filled = bool((byte_val >> (bit_idx % 8)) & 1)
-                    bit_idx += 1
-            if filled:
-                rects.append(
-                    f'<rect x="{c * cell}" y="{r * cell}" '
-                    f'width="{cell}" height="{cell}" fill="#17212f" />'
-                )
-
-    safe_payload = escape(verify_payload)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{actual_size}" '
-        f'height="{actual_size}" viewBox="0 0 {actual_size} {actual_size}" '
-        f'role="img" aria-label="Certificate Verification QR Code" '
-        f'data-verify-payload="{safe_payload}">'
-        f'<title>{safe_payload}</title>'
-        f'<rect width="{actual_size}" height="{actual_size}" fill="#ffffff" />'
-        + "".join(rects)
-        + "</svg>"
+    """Generate a genuine scannable QR SVG for donation verification certificates."""
+    return build_qr_svg(
+        verify_payload,
+        size=size,
+        aria_label="Certificate Verification QR Code",
     )
 
 

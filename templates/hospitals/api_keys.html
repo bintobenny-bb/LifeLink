@@ -1,0 +1,116 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HIS / LIMS API Keys | LifeLink Hospital Portal</title>
+    <link rel="stylesheet" href="{% static 'css/patient-portal.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hospital-portal.css' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+    <div class="portal-layout">
+        {% include "hospitals/_portal_sidebar.html" with active_nav="api_keys" %}
+
+        <main class="portal-main">
+            <header class="portal-topbar">
+                <div>
+                    <h1>HIS / LIMS Integration API Keys (/api/v1/)</h1>
+                    <p>Manage hospital-scoped API keys for automated inventory, unit traceability, and TTI LIMS feeds.</p>
+                </div>
+            </header>
+
+            {% if messages %}
+            <div class="portal-messages">
+                {% for message in messages %}
+                <div class="portal-alert {{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if newly_issued_key %}
+            <div class="portal-alert warning" style="margin-bottom: 1rem;">
+                <strong>Copy your new API key now:</strong>
+                <code>{{ newly_issued_key }}</code>
+            </div>
+            {% endif %}
+
+            <section class="portal-card" style="margin-bottom: 1.5rem;">
+                <div class="card-header">
+                    <h2>Issue New API Key</h2>
+                </div>
+                <form method="POST" class="portal-form-grid">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="api_key_name">Integration Name</label>
+                        <input type="text" id="api_key_name" name="name" required placeholder="e.g., Main Lab LIMS Connector">
+                    </div>
+                    <div class="form-group">
+                        <label><input type="checkbox" name="can_read_inventory" checked> Read Inventory &amp; Units</label>
+                        <label><input type="checkbox" name="can_write_lims"> Write LIMS TTI Screening</label>
+                        <label><input type="checkbox" name="can_read_his" checked> Read Assigned Blood Requests (HIS)</label>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn-primary">Generate API Key</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="portal-card">
+                <div class="card-header">
+                    <h2>Issued API Keys</h2>
+                </div>
+                {% if api_keys %}
+                <div class="table-responsive">
+                    <table class="portal-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Prefix</th>
+                                <th>Scopes</th>
+                                <th>Status</th>
+                                <th>Last Used</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for k in api_keys %}
+                            <tr>
+                                <td>{{ k.name }}</td>
+                                <td><code>{{ k.key_prefix }}...</code></td>
+                                <td>
+                                    {% if k.can_read_inventory %}Inventory {% endif %}
+                                    {% if k.can_write_lims %}LIMS-Write {% endif %}
+                                    {% if k.can_read_his %}HIS-Read{% endif %}
+                                </td>
+                                <td>{% if k.is_active %}Active{% else %}Revoked{% endif %}</td>
+                                <td>{% if k.last_used_at %}{{ k.last_used_at|date:"d M Y H:i" }}{% else %}Never{% endif %}</td>
+                                <td>
+                                    {% if k.is_active %}
+                                    <form method="POST" action="{% url 'hospital_api_key_revoke' k.id %}" style="display:inline;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn-secondary btn-sm">Revoke</button>
+                                    </form>
+                                    {% else %}
+                                    &mdash;
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="empty-state">No API keys issued yet.</p>
+                {% endif %}
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

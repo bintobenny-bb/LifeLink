@@ -1,16 +1,19 @@
 from django.urls import path, include
 from django.contrib import admin
+from inventory import views as inventory_views
 from . import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path("api/ai/", include("ai_assistant.urls")),
+    path("api/v1/", include("hospitals.api_urls")),
     path("accounts/", include("accounts.urls")),
     path('', views.home, name='home'),
     path("donors/", include("donors.urls")),
     path("patients/", include("patients.urls")),
     path("hospitals/", include("hospitals.urls")),
     path("notifications/", include("notifications.urls")),
+    path("units/track/<str:token>/", inventory_views.public_unit_journey, name="public_unit_journey"),
     path("i18n/", include("django.conf.urls.i18n")),
     path("manifest.json", views.pwa_manifest, name="pwa_manifest"),
     path("sw.js", views.pwa_service_worker, name="pwa_service_worker"),
@@ -215,6 +218,16 @@ urlpatterns = [
         "lifelink-admin/audit-logs/",
         views.audit_logs,
         name="audit_logs",
+    ),
+    path(
+        "lifelink-admin/wallet/",
+        views.admin_wallet_audit,
+        name="admin_wallet_audit",
+    ),
+    path(
+        "lifelink-admin/wallet/<int:tx_id>/reverse/",
+        views.admin_wallet_reverse,
+        name="admin_wallet_reverse",
     ),
     path(
         "lifelink-admin/settings/",

@@ -15,6 +15,11 @@ from .compatibility import (
     is_component_blood_compatible,
 )
 from .models import BloodInventory, InventoryAllocation, StockAdjustmentLog
+from .unit_tracker import (
+    sync_units_on_issue,
+    sync_units_on_release,
+    sync_units_on_reserve,
+)
 
 _ALLOCATABLE_REQUEST_STATUSES = {
     BloodRequest.RequestStatus.PENDING,
@@ -108,6 +113,12 @@ def release_expired_reservations(*, hospital=None, performed_by=None):
                 blood_request=alloc.blood_request,
                 allocation=alloc,
                 notes="Reservation expired automatically and returned to available stock.",
+            )
+            sync_units_on_release(
+                allocation=alloc,
+                hospital=alloc.hospital,
+                actor=performed_by,
+                reason="Reservation expired automatically and returned to stored inventory.",
             )
             released_count += 1
 
@@ -377,6 +388,14 @@ def reserve_inventory_for_request(
                 allocation=allocation,
                 notes=f"Reserved {qty} unit(s) for {blood_request.request_number}.",
             )
+            sync_units_on_reserve(
+                batch=batch,
+                blood_request=blood_request,
+                allocation=allocation,
+                qty=qty,
+                hospital=hospital,
+                actor=user,
+            )
             created_allocations.append(allocation)
             total_reserved_now += qty
 
@@ -590,6 +609,13 @@ def issue_allocated_stock(
                 or f"Issued {issue_qty} unit(s) for {blood_request.request_number}."
             ),
         )
+        sync_units_on_issue(
+            allocation=allocation,
+            blood_request=blood_request,
+            issue_qty=issue_qty,
+            hospital=hospital,
+            actor=user,
+        )
 
         total_issued = (
             InventoryAllocation.objects.filter(
@@ -711,6 +737,12 @@ def release_allocation(
             notes=reason.strip()
             or f"Released {release_qty} reserved unit(s) for {blood_request.request_number}.",
         )
+        sync_units_on_release(
+            allocation=allocation,
+            hospital=hospital,
+            actor=user,
+            reason=reason.strip(),
+        )
         return allocation
 
 
@@ -774,6 +806,12 @@ def release_all_open_allocations_for_request(
                 blood_request=blood_request,
                 allocation=alloc,
                 notes=reason,
+            )
+            sync_units_on_release(
+                allocation=alloc,
+                hospital=alloc.hospital,
+                actor=performed_by,
+                reason=reason,
             )
 
         return len(open_allocs)

@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import User
 from hospitals.models import HospitalProfile
+from hospitals.permissions import resolve_hospital_access
 from notifications.models import Notification
 from notifications.services import create_notification
 from patients.services import haversine_km
@@ -26,10 +27,18 @@ from .forms import (
 )
 from .models import (
     CampRegistration,
+    CreditTransaction,
     DonationAppointment,
     DonationCamp,
     DonationRecord,
     DonorAlert,
+    FamilyLink,
+)
+from .wallet import (
+    WalletError,
+    get_donor_wallet_summary,
+    request_family_link,
+    revoke_family_link,
 )
 from .recognition import (
     build_verification_qr_svg,
@@ -454,10 +463,10 @@ def donor_certificate_verify(request, token):
     """Authorized QR/token verification page for verified hospitals and staff admins."""
     user = request.user
     is_admin = user.role == User.Role.ADMIN and user.is_staff
+    resolved_hospital, _, _, _, _ = resolve_hospital_access(user)
     is_verified_hospital = (
-        user.role == User.Role.HOSPITAL
-        and hasattr(user, "hospital_profile")
-        and user.hospital_profile.verification_status
+        resolved_hospital is not None
+        and resolved_hospital.verification_status
         == HospitalProfile.VerificationStatus.VERIFIED
     )
     record = DonationRecord.objects.select_related(
@@ -834,3 +843,73 @@ def donor_appointment_cancel(request, appointment_id):
         f"Cancelled appointment on {appt.appointment_date.strftime('%d %b %Y')}.",
     )
     return redirect("donor_appointments")
+
+
+@donor_required
+def donor_wallet(request):
+    donor = request.donor_profile
+    summary = get_donor_wallet_summary(donor)
+    family_links = (
+        FamilyLink.objects.filter(donor=donor)
+        .select_related("patient", "patient__user", "verifying_hospital")
+        .order_by("-created_at", "-id")
+    )
+    verified_hospitals = HospitalProfile.objects.filter(
+        verification_status=HospitalProfile.VerificationStatus.VERIFIED
+    ).order_by("hospital_name")
+
+    return render(
+        request,
+        "donors/wallet.html",
+        {
+            "donor": donor,
+            "wallet": summary,
+            "transactions": summary["transactions"][:30],
+            "family_links": family_links,
+            "relationship_choices": FamilyLink.RelationshipType.choices,
+            "verified_hospitals": verified_hospitals,
+        },
+    )
+
+
+@donor_required
+@require_POST
+def donor_family_link_request(request):
+    donor = request.donor_profile
+    patient_identifier = request.POST.get("patient_identifier", "").strip()
+    relationship = request.POST.get("relationship", "").strip()
+    hospital_id = request.POST.get("hospital_id") or None
+    hospital = None
+    if hospital_id:
+        hospital = HospitalProfile.objects.filter(pk=hospital_id).first()
+
+    try:
+        link = request_family_link(
+            donor=donor,
+            patient_identifier=patient_identifier,
+            relationship=relationship,
+            hospital=hospital,
+        )
+    except WalletError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f"Family link request sent to {link.patient.user.username} for consent.",
+        )
+    return redirect("donor_wallet")
+
+
+@donor_required
+@require_POST
+def donor_family_link_revoke(request, link_id):
+    donor = request.donor_profile
+    link = get_object_or_404(FamilyLink, pk=link_id, donor=donor)
+    reason = request.POST.get("reason", "").strip() or "Revoked by donor."
+    try:
+        revoke_family_link(link_id=link.id, actor=request.user, reason=reason)
+    except WalletError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.info(request, "Family link has been revoked.")
+    return redirect("donor_wallet")

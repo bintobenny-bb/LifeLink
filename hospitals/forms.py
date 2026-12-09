@@ -2,10 +2,12 @@
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
+from django.utils import timezone
 
+from donors.models import DonationRecord, DonorProfile
 from inventory.forms import validate_available_inventory_rules
 from inventory.models import BloodInventory
-from .models import HospitalProfile
+from .models import HospitalProfile, HospitalStaffMembership
 
 User = get_user_model()
 
@@ -162,3 +164,139 @@ class HospitalBloodInventoryForm(forms.ModelForm):
             units_available=units_available,
         )
         return cleaned_data
+
+
+class HospitalStaffCreateForm(UserCreationForm):
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=False)
+    email = forms.EmailField(required=True)
+    phone_number = forms.CharField(max_length=15, required=False)
+    staff_role = forms.ChoiceField(
+        choices=HospitalStaffMembership.StaffRole.choices
+    )
+    designation = forms.CharField(max_length=120, required=False)
+
+    class Meta:
+        model = User
+        fields = [
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "phone_number",
+        ]
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.first_name = self.cleaned_data["first_name"].strip()
+        user.last_name = (self.cleaned_data.get("last_name") or "").strip()
+        user.email = self.cleaned_data["email"].strip()
+        user.phone_number = (self.cleaned_data.get("phone_number") or "").strip()
+        user.role = User.Role.HOSPITAL
+        if commit:
+            user.save()
+        return user
+
+
+class HospitalStaffUpdateForm(forms.Form):
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=False)
+    email = forms.EmailField(required=True)
+    phone_number = forms.CharField(max_length=15, required=False)
+    staff_role = forms.ChoiceField(
+        choices=HospitalStaffMembership.StaffRole.choices
+    )
+    designation = forms.CharField(max_length=120, required=False)
+    is_active = forms.BooleanField(required=False)
+
+    def __init__(self, *args, membership=None, **kwargs):
+        self.membership = membership
+        if membership is not None and "initial" not in kwargs:
+            kwargs["initial"] = {
+                "first_name": membership.user.first_name,
+                "last_name": membership.user.last_name,
+                "email": membership.user.email,
+                "phone_number": membership.user.phone_number,
+                "staff_role": membership.staff_role,
+                "designation": membership.designation,
+                "is_active": membership.is_active,
+            }
+        super().__init__(*args, **kwargs)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        qs = User.objects.filter(email__iexact=email)
+        if self.membership is not None:
+            qs = qs.exclude(pk=self.membership.user_id)
+        if qs.exists():
+            raise forms.ValidationError("A user with this email already exists.")
+        return email
+
+
+class HospitalDonationIntakeForm(forms.Form):
+    donor = forms.ModelChoiceField(
+        queryset=DonorProfile.objects.select_related("user").order_by(
+            "user__username"
+        )
+    )
+    donation_date = forms.DateField(
+        initial=timezone.localdate,
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+    )
+    collection_datetime = forms.DateTimeField(
+        required=False,
+        widget=forms.DateTimeInput(
+            format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}
+        ),
+    )
+    donation_type = forms.ChoiceField(
+        choices=DonationRecord.DonationType.choices,
+        initial=DonationRecord.DonationType.WHOLE_BLOOD,
+    )
+    units_donated = forms.IntegerField(min_value=1, max_value=5, initial=1)
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3, "placeholder": "Collection bag notes / clinical observations..."}),
+    )
+
+    def clean_donation_date(self):
+        d = self.cleaned_data["donation_date"]
+        if d > timezone.localdate():
+            raise forms.ValidationError(
+                "Donation date cannot be in the future."
+            )
+        return d
+
+
+class HospitalDonationVerifyForm(forms.Form):
+    decision = forms.ChoiceField(
+        choices=[
+            (DonationRecord.VerificationStatus.VERIFIED, "Verify & Issue Certificate"),
+            (DonationRecord.VerificationStatus.DEFERRED, "Defer Donor"),
+            (DonationRecord.VerificationStatus.REJECTED, "Reject Record"),
+        ]
+    )
+    deferral_days = forms.IntegerField(min_value=0, max_value=3650, required=False, initial=0)
+    reason = forms.CharField(
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Required when rejecting or deferring..."}),
+    )
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2, "placeholder": "Optional medical verification remarks..."}),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        decision = cleaned.get("decision")
+        reason = (cleaned.get("reason") or "").strip()
+        if decision in {
+            DonationRecord.VerificationStatus.REJECTED,
+            DonationRecord.VerificationStatus.DEFERRED,
+        } and not reason:
+            self.add_error(
+                "reason",
+                "Please provide a medical reason when rejecting or deferring a donation.",
+            )
+        return cleaned

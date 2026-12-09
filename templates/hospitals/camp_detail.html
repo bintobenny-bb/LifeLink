@@ -72,11 +72,18 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <form method="POST" action="{% url 'hospital_camp_attendance' camp.id reg.id %}" style="display:flex;gap:8px;margin:0;">
-                                        {% csrf_token %}
-                                        <button type="submit" name="status" value="ATTENDED" class="hospital-success-btn">Mark Attended</button>
-                                        <button type="submit" name="status" value="CANCELLED" class="portal-danger-btn">Cancel</button>
-                                    </form>
+                                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                                        <form method="POST" action="{% url 'hospital_camp_attendance' camp.id reg.id %}" style="display:flex;gap:8px;margin:0;">
+                                            {% csrf_token %}
+                                            <button type="submit" name="status" value="ATTENDED" class="hospital-success-btn">Mark Attended</button>
+                                            <button type="submit" name="status" value="CANCELLED" class="portal-danger-btn">Cancel</button>
+                                        </form>
+                                        {% if reg.status == 'ATTENDED' and reg.donation_record %}
+                                        <a href="{% url 'hospital_donation_detail' reg.donation_record.id %}" class="portal-secondary-btn">View Donation</a>
+                                        {% elif reg.status == 'ATTENDED' and "intake_donations" in hospital_permissions %}
+                                        <a href="{% url 'hospital_donation_intake' %}?camp_registration_id={{ reg.id }}" class="portal-primary-btn">Record Donation</a>
+                                        {% endif %}
+                                    </div>
                                 </td>
                             </tr>
                             {% endfor %}
