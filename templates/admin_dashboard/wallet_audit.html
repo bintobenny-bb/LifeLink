@@ -41,7 +41,7 @@
             <section class="panel" style="margin-bottom: 1.5rem;">
                 <form method="GET" class="filter-bar" style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-bottom:1rem;">
                     <input type="text" name="q" value="{{ search_query }}" placeholder="Search donor or description...">
-                    <select name="type">
+                    <select name="type" aria-label="Filter by transaction type">
                         <option value="">All Types</option>
                         {% for value, label in type_choices %}
                         <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>

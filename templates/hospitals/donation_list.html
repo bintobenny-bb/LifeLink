@@ -83,7 +83,7 @@
             <section class="portal-card">
                 <form method="GET" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
                     <input type="text" name="q" value="{{ search_query }}" placeholder="Search donor username, name, certificate #..." style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
-                    <select name="status" style="padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                    <select name="status" aria-label="Filter by donation status" style="padding:9px 12px;border:1px solid #dbe2ea;border-radius:8px;">
                         <option value="">All Statuses</option>
                         {% for value, label in status_choices %}
                         <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>

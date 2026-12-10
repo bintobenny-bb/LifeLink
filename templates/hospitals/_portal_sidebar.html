@@ -89,7 +89,7 @@
         <a href="{% url 'hospital_emergency_list' %}"
             class="portal-link{% if active_nav == 'emergencies' %} active{% endif %}"
             {% if active_nav == 'emergencies' %}aria-current="page"{% endif %}>
-            <i class="fa-solid fa-siren-on"></i>
+            <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>
             <span>Emergency Queue</span>
         </a>
         {% endif %}

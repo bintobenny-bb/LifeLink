@@ -33,7 +33,7 @@
             <section class="table-card" style="margin-bottom: 20px;">
                 <form method="GET" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
                     <input type="text" name="q" value="{{ search_query }}" placeholder="Search actor, target, IP, details..." style="flex:1;min-width:220px;padding:10px 14px;border:1px solid #dbe2ea;border-radius:10px;">
-                    <select name="action" style="padding:10px 14px;border:1px solid #dbe2ea;border-radius:10px;">
+                    <select name="action" aria-label="Filter by action type" style="padding:10px 14px;border:1px solid #dbe2ea;border-radius:10px;">
                         <option value="">All Action Types</option>
                         {% for value, label in action_choices %}
                         <option value="{{ value }}" {% if selected_action == value %}selected{% endif %}>{{ label }}</option>

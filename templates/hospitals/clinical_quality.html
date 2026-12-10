@@ -87,13 +87,13 @@
                 {% if "manage_inventory" in hospital_permissions %}
                 <form method="POST" action="{% url 'hospital_wastage_record' %}" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
                     {% csrf_token %}
-                    <select name="unit_id" style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                    <select name="unit_id" aria-label="Select blood unit" style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
                         <option value="">-- Select Unit (Optional) --</option>
                         {% for u in discardable_units %}
                         <option value="{{ u.id }}">{{ u.unit_code }} ({{ u.blood_group }} {{ u.get_component_display }})</option>
                         {% endfor %}
                     </select>
-                    <select name="reason" required style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
+                    <select name="reason" aria-label="Select wastage reason" required style="padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">
                         {% for v,l in wastage_reason_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
                     </select>
                     <input type="text" name="notes" placeholder="Disposal remarks..." style="flex:1;min-width:180px;padding:8px 12px;border:1px solid #dbe2ea;border-radius:8px;">

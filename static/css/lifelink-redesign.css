@@ -1043,6 +1043,48 @@ html[data-theme="dark"] .auth-section {
     background: var(--background);
 }
 
+html[data-theme="dark"] .hospital-scope-tab {
+    background: var(--surface-subtle);
+    color: var(--text-strong);
+    border-color: var(--border-strong);
+}
+
+html[data-theme="dark"] .hospital-scope-tab:hover {
+    border-color: var(--teal);
+    color: var(--teal);
+}
+
+html[data-theme="dark"] .hospital-scope-tab.active {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+}
+
+html[data-theme="dark"] .portal-table th,
+html[data-theme="dark"] .data-table th,
+html[data-theme="dark"] table th {
+    background: var(--surface-subtle);
+    color: var(--muted);
+    border-bottom-color: var(--border);
+}
+
+html[data-theme="dark"] .portal-table tbody tr:hover,
+html[data-theme="dark"] .data-table tbody tr:hover {
+    background: var(--surface-subtle);
+}
+
+html[data-theme="dark"] .search-input {
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--text-strong);
+}
+
+.search-input input {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
 /* ---------- 6. RESPONSIVE BREAKPOINTS ---------- */
 
 .ll-hero-grid > *,
