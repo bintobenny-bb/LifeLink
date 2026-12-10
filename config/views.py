@@ -2657,11 +2657,14 @@ def pwa_manifest(request):
 
 def pwa_service_worker(request):
     """Serve root-scoped service worker caching only static assets and offline fallback."""
-    sw_source = """const CACHE_NAME = 'lifelink-static-v1';
+    sw_source = """const CACHE_NAME = 'lifelink-static-v24';
 const OFFLINE_URL = '/offline/';
 const PRECACHE_URLS = [
   OFFLINE_URL,
   '/static/css/style.css',
+  '/static/css/lifelink-tokens.css',
+  '/static/css/lifelink-redesign.css?v=24',
+  '/static/js/lifelink-theme.js?v=24',
   '/static/icons/lifelink-icon.svg',
   '/static/icons/lifelink-192.png',
   '/static/icons/lifelink-512.png'
@@ -2689,9 +2692,18 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Never cache authenticated portals, admin views, or AI/API responses.
+  // Use network-first for static assets so UI updates apply immediately when online.
   if (url.pathname.startsWith('/static/')) {
     event.respondWith(
-      caches.match(event.request).then((cached) => cached || fetch(event.request))
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
     );
     return;
   }

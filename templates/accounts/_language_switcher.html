@@ -1,9 +1,9 @@
-<form method="post" action="{% url 'set_language' %}" class="lang-switcher-form" style="display:inline-flex;align-items:center;gap:4px;margin:0;">
+<form method="post" action="{% url 'set_language' %}" class="lang-switcher-form">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     {% for code, label in ll_languages %}
     <button type="submit" name="language" value="{{ code }}"
-        style="padding:5px 10px;border-radius:999px;border:1px solid {% if ll_lang == code %}#d62839{% else %}#dbe2ea{% endif %};background:{% if ll_lang == code %}#d62839{% else %}#ffffff{% endif %};color:{% if ll_lang == code %}#ffffff{% else %}#17212f{% endif %};font-size:12px;font-weight:600;cursor:pointer;"
+        class="ll-lang-btn{% if ll_lang == code %} is-active{% endif %}"
         aria-pressed="{% if ll_lang == code %}true{% else %}false{% endif %}">
         {{ label }}
     </button>

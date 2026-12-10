@@ -11,30 +11,33 @@
     <link rel="icon" type="image/svg+xml" href="{% static 'icons/lifelink-icon.svg' %}">
     <title>{% block title %}LifeLink | Connecting Donors, Saving Lives{% endblock %}</title>
 
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
-    <script src="{% static 'js/lifelink-theme.js' %}"></script>
+    <script src="{% static 'js/lifelink-theme.js' %}?v=24"></script>
     {% block extra_css %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'css/lifelink-redesign.css' %}?v=23">
+    <link rel="stylesheet" href="{% static 'css/lifelink-redesign.css' %}?v=24">
 </head>
 
 <body>
 
-    <header class="navbar">
-        <a href="{% url 'home' %}" class="logo">
-            <span class="logo-icon">+</span>
-            LifeLink
+    <header class="navbar ll-navbar">
+        <a href="{% url 'home' %}" class="logo ll-logo">
+            <span class="logo-icon ll-logo-mark">
+                <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>
+            </span>
+            <span>LifeLink</span>
         </a>
 
         {% if request.resolver_match.url_name != 'login' and request.resolver_match.url_name != 'register' %}
-        <nav class="nav-links">
+        <nav class="nav-links ll-nav-links">
             <a href="{% url 'home' %}#home">{{ ll_text.nav_home|default:"Home" }}</a>
-            <a href="{% url 'home' %}#about">{{ ll_text.nav_about|default:"About" }}</a>
-            <a href="{% url 'home' %}#how-it-works">{{ ll_text.nav_how_it_works|default:"How It Works" }}</a>
-            <a href="{% url 'home' %}#contact">{{ ll_text.nav_contact|default:"Contact" }}</a>
+            <a href="{% url 'home' %}#about">{{ ll_text.nav_about|default:"Platform" }}</a>
+            <a href="{% url 'home' %}#how-it-works">{{ ll_text.nav_how_it_works|default:"Workflow" }}</a>
+            <a href="{% url 'home' %}#contact">{{ ll_text.nav_contact|default:"Clinical Safety" }}</a>
         </nav>
+        {% endif %}
 
-
-        <div class="nav-actions">
+        <div class="nav-actions ll-nav-actions">
             <button type="button" class="theme-toggle-btn" data-theme-toggle aria-pressed="false" aria-label="Toggle color theme">
                 <i class="fa-solid fa-moon" aria-hidden="true"></i>
                 <span data-theme-label>Premium Dark</span>
@@ -42,18 +45,20 @@
             {% include "accounts/_language_switcher.html" %}
             {% if request.user.is_authenticated %}
             <a href="{% if request.user.role == 'ADMIN' and request.user.is_staff %}{% url 'admin_dashboard' %}{% elif request.user.role == 'HOSPITAL' %}{% url 'hospital_dashboard' %}{% else %}{% url 'dashboard' %}{% endif %}"
-                class="login-btn">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
+                class="login-btn ll-btn-ghost">{{ ll_text.nav_dashboard|default:"Dashboard" }}</a>
             <form method="POST" action="{% url 'logout' %}">
                 {% csrf_token %}
                 <button type="submit" class="logout-btn">{{ ll_text.nav_logout|default:"Logout" }}</button>
             </form>
             {% else %}
-            <a href="{% url 'login' %}" class="login-btn">{{ ll_text.nav_login|default:"Login" }}</a>
-            <a href="{% url 'register' %}" class="register-btn">{{ ll_text.nav_register|default:"Create Account" }}</a>
+            {% if request.resolver_match.url_name != 'login' %}
+            <a href="{% url 'login' %}" class="login-btn ll-btn-ghost">{{ ll_text.nav_login|default:"Sign In" }}</a>
+            {% endif %}
+            {% if request.resolver_match.url_name != 'register' %}
+            <a href="{% url 'register' %}" class="register-btn ll-btn-primary">{{ ll_text.nav_register|default:"Create Account" }}</a>
+            {% endif %}
             {% endif %}
         </div>
-
-        {% endif %}
     </header>
 
     <main>
@@ -70,14 +75,20 @@
         {% block content %}{% endblock %}
     </main>
 
-    <footer class="footer">
-        <a href="{% url 'home' %}" class="logo">
-            <span class="logo-icon">+</span>
-            LifeLink
-        </a>
-
-        <p>{{ ll_text.hero_tagline|default:"Connecting Donors, Saving Lives." }}</p>
-        <p>&copy; {% now "Y" %} LifeLink. All rights reserved.</p>
+    <footer class="footer ll-footer">
+        <div class="ll-footer-inner">
+            <div>
+                <a href="{% url 'home' %}" class="logo ll-logo">
+                    <span class="logo-icon ll-logo-mark"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i></span>
+                    <span>LifeLink</span>
+                </a>
+                <p class="ll-footer-desc">{{ ll_text.hero_tagline|default:"Connecting Donors, Saving Lives." }}</p>
+            </div>
+            <div class="ll-footer-meta">
+                <span>&copy; {% now "Y" %} LifeLink Blood Bank &amp; Coordination Platform.</span>
+                <span>All clinical authorizations remain with qualified medical personnel.</span>
+            </div>
+        </div>
     </footer>
 
     <script>

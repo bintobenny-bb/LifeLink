@@ -802,7 +802,7 @@ class PhaseTenSecurityProductionTests(TestCase):
         sw_resp = self.client.get(reverse("pwa_service_worker"))
         self.assertEqual(sw_resp.status_code, 200)
         self.assertEqual(sw_resp["Service-Worker-Allowed"], "/")
-        self.assertIn("lifelink-static-v1", sw_resp.content.decode("utf-8"))
+        self.assertIn("lifelink-static-v24", sw_resp.content.decode("utf-8"))
 
         offline_resp = self.client.get(reverse("pwa_offline"))
         self.assertEqual(offline_resp.status_code, 200)

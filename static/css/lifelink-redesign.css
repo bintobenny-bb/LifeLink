@@ -133,10 +133,18 @@ html[data-theme="dark"] .ll-navbar {
     background: var(--teal-soft) !important;
 }
 
-.ll-btn-outline {
+.ll-btn-outline,
+.ll-nav-actions .logout-btn {
     background: var(--surface) !important;
     color: var(--text-strong) !important;
-    border-color: var(--border-strong);
+    border: 1px solid var(--border-strong) !important;
+    padding: 0.62rem 1.2rem;
+    border-radius: 11px;
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-fast);
 }
 
 .ll-btn-white-outline {
@@ -836,6 +844,203 @@ html[data-theme="dark"] .hospital-alert-row {
     background: var(--surface-subtle) !important;
     border-color: var(--border) !important;
     color: var(--text-strong) !important;
+}
+
+/* ---------- 5B. PHASE 24 THEME & COMPONENT POLISH ---------- */
+
+.lang-switcher-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+}
+
+.ll-lang-btn {
+    padding: 0.34rem 0.68rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-strong);
+    font-family: var(--font-sans);
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.ll-lang-btn:hover {
+    border-color: var(--teal);
+    color: var(--teal);
+}
+
+.ll-lang-btn.is-active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+}
+
+.sidebar .lang-switcher-form .ll-lang-btn,
+.portal-sidebar .lang-switcher-form .ll-lang-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #e2e8f0;
+}
+
+.sidebar .lang-switcher-form .ll-lang-btn.is-active,
+.portal-sidebar .lang-switcher-form .ll-lang-btn.is-active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+}
+
+/* Keep sidebar brand & active states crisp white regardless of --white dark override */
+.portal-sidebar,
+.portal-sidebar .portal-brand,
+.portal-sidebar .portal-brand span,
+.portal-sidebar .portal-brand-icon,
+.sidebar .brand,
+.sidebar .brand span {
+    color: #ffffff !important;
+}
+
+.portal-sidebar .portal-link,
+.sidebar .nav-link {
+    color: #cbd5e1;
+}
+
+.portal-sidebar .portal-link.active,
+.sidebar .nav-link.active {
+    color: #ffffff !important;
+}
+
+/* Banner action buttons on dark teal gradient */
+.portal-banner .banner-light-btn {
+    background: #ffffff !important;
+    color: #b91c2c !important;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+.portal-banner .banner-light-btn:hover {
+    background: #fff1f2 !important;
+    color: #9f1239 !important;
+    transform: translateY(-1px);
+}
+
+.portal-banner .banner-outline-btn {
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.42) !important;
+}
+
+.portal-banner .banner-outline-btn:hover {
+    background: rgba(255, 255, 255, 0.22) !important;
+    border-color: rgba(255, 255, 255, 0.65) !important;
+}
+
+/* Dark theme fixes for Admin & Role Dashboards */
+html[data-theme="dark"] .bar-chart-track {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+}
+
+html[data-theme="dark"] .stat-icon.red,
+html[data-theme="dark"] .portal-stat-icon.red {
+    background: rgba(244, 63, 94, 0.16);
+    color: #fb7185;
+}
+
+html[data-theme="dark"] .stat-icon.blue,
+html[data-theme="dark"] .portal-stat-icon.blue {
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+}
+
+html[data-theme="dark"] .stat-icon.green,
+html[data-theme="dark"] .portal-stat-icon.green {
+    background: rgba(52, 211, 153, 0.16);
+    color: #34d399;
+}
+
+html[data-theme="dark"] .stat-icon.orange,
+html[data-theme="dark"] .portal-stat-icon.orange {
+    background: rgba(251, 191, 36, 0.16);
+    color: #fbbf24;
+}
+
+html[data-theme="dark"] .stat-icon.purple,
+html[data-theme="dark"] .portal-stat-icon.purple {
+    background: rgba(167, 139, 250, 0.16);
+    color: #c4b5fd;
+}
+
+html[data-theme="dark"] .stat-icon.teal,
+html[data-theme="dark"] .portal-stat-icon.teal {
+    background: rgba(45, 212, 191, 0.16);
+    color: #2dd4bf;
+}
+
+html[data-theme="dark"] .donor-eligibility-callout.is-eligible {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(52, 211, 153, 0.32);
+}
+
+html[data-theme="dark"] .donor-eligibility-callout.is-deferred {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(251, 191, 36, 0.32);
+}
+
+html[data-theme="dark"] .donor-eligibility-callout h3,
+html[data-theme="dark"] .donor-eligibility-callout p strong {
+    color: var(--text-strong);
+}
+
+html[data-theme="dark"] .donor-eligibility-callout p {
+    color: var(--text);
+}
+
+html[data-theme="dark"] .donor-disclaimer-box {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(251, 191, 36, 0.3);
+    color: #fde68a;
+}
+
+html[data-theme="dark"] .donor-checkbox-card {
+    background: var(--surface-subtle);
+    border-color: var(--border);
+}
+
+html[data-theme="dark"] .donor-checkbox-card strong {
+    color: var(--text-strong);
+}
+
+html[data-theme="dark"] .donor-cert-sheet {
+    background: var(--surface);
+    border-color: var(--border-strong);
+}
+
+html[data-theme="dark"] .chatbot-window {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+}
+
+html[data-theme="dark"] .chatbot-messages {
+    background: var(--background);
+}
+
+html[data-theme="dark"] .bot-message {
+    background: var(--surface-elevated);
+    color: var(--text-strong);
+    border: 1px solid var(--border);
+}
+
+html[data-theme="dark"] .chatbot-input {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+}
+
+html[data-theme="dark"] .auth-section {
+    background: var(--background);
 }
 
 /* ---------- 6. RESPONSIVE BREAKPOINTS ---------- */
